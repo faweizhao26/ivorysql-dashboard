@@ -126,23 +126,26 @@ test('content selection follows the URL so home links and browser navigation sel
   assert.equal(href, '/content?platform=zhihu&start=2026-10-01&end=2026-10-07');
 });
 
-test('manual and archived cards show data update times instead of historical collection times', async () => {
+test('cards distinguish data update times from automatic collection outcomes', async () => {
   const { ContentPlatformCards } = await import('../src/components/ContentPlatformCards');
   const { formatLastUpdated } = await import('../src/components/LastUpdated');
   const updatedAt = '2026-10-31T01:00:00Z';
   const collectedAt = '2026-10-01T01:00:00Z';
   const rows = ['wechat', 'oschina', 'ctoutiao', 'toutiao', 'zhihu', 'juejin', 'csdn'].map(platform => ({
     platform, article_count: 50, total_views: 500, data_date: null, updated_at: updatedAt,
-    sync: { status: 'success' as const, last_success_at: collectedAt, last_attempt_at: collectedAt },
+    sync: { status: 'failed' as const, last_success_at: collectedAt, last_attempt_at: '2026-11-01T01:00:00Z' },
   }));
   const html = load(renderToStaticMarkup(createElement(ContentPlatformCards, { summaries: rows })));
   for (const { platform } of rows.filter(row => row.platform !== 'csdn')) {
     const card = html(`[data-content-platform="${platform}"]`).text();
     assert.match(card, platform === 'juejin' ? /历史保留/ : /手动更新/);
-    assert.ok(card.includes(`更新：${formatLastUpdated(updatedAt)}`));
-    assert.doesNotMatch(card, /采集：|采集已过期|采集正常/);
+    assert.ok(card.includes(`数据更新：${formatLastUpdated(updatedAt)}`));
+    assert.doesNotMatch(card, /自动采集|失败/);
   }
-  assert.ok(html('[data-content-platform="csdn"]').text().includes(`采集：${formatLastUpdated(collectedAt)}`));
+  const automatic = html('[data-content-platform="csdn"]').text();
+  assert.ok(automatic.includes(`数据更新：${formatLastUpdated(updatedAt)}`));
+  assert.match(automatic, /自动采集：最近一次失败/);
+  assert.ok(!automatic.includes(formatLastUpdated(collectedAt)!));
   const missing = load(renderToStaticMarkup(createElement(ContentPlatformCards, { summaries: [{ ...rows[1], updated_at: null }] })));
   assert.doesNotMatch(missing('[data-content-platform="oschina"]').text(), /采集：|更新：/);
 });

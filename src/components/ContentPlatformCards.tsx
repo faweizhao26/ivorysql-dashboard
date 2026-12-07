@@ -32,7 +32,8 @@ export function ContentPlatformCards({ summaries, selectedPlatform, onSelect, lo
         const selected = selectedPlatform === key;
         const state = contentSyncState(key, summary?.sync, now, summary?.sync_unavailable);
         const automatic = contentUpdateMode(key) === 'automatic';
-        const updatedAt = formatLastUpdated((automatic ? summary?.sync?.last_success_at : summary?.updated_at) || null);
+        const updatedAt = formatLastUpdated(summary?.updated_at ?? null);
+        const syncLabel = state.tone === 'error' ? '最近一次失败' : state.label;
         const tone = { muted: 'text-slate-500', good: 'text-emerald-400', warning: 'text-amber-400', error: 'text-red-400' }[state.tone];
         const query = new URLSearchParams({ platform: key, ...Object.fromEntries(contentDateQuery(dateRange)) });
         const style = `min-w-0 min-h-52 rounded-lg border p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 ${selected ? 'border-indigo-500 bg-indigo-500/10' : 'border-slate-700 bg-slate-800/50 hover:border-slate-500'}`;
@@ -48,8 +49,8 @@ export function ContentPlatformCards({ summaries, selectedPlatform, onSelect, lo
           </dl>
           <div className="mt-3 space-y-1 text-xs leading-5">
             {Boolean(summary?.missing_views) && <p className="text-amber-400">{summary?.missing_views} 篇未获取阅读量</p>}
-            <p className={tone}>{loading ? '更新中' : state.label}</p>
-            <p className="min-h-5 break-words text-slate-500">{updatedAt ? `${automatic ? '采集' : '更新'}：${updatedAt}` : ''}</p>
+            <p className="min-h-5 break-words text-slate-500">{updatedAt && <>数据更新：{updatedAt}</>}</p>
+            <p className={tone}>{loading ? '更新中' : automatic ? `自动采集：${syncLabel}` : state.label}</p>
           </div>
         </>;
         return onSelect
