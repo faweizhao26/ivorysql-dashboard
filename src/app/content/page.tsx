@@ -166,7 +166,7 @@ function ContentPageContent({ dateRange }: { dateRange?: ArticleDateRange }) {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-100">技术内容平台</h1>
-          <p className="mt-1 text-xs text-slate-500">{dateRange ? `发布日期：${dateRange.start} ~ ${dateRange.end}` : '全部日期'} · 当前累计阅读</p>
+          <p className="mt-1 text-xs text-slate-500">{dateRange ? `发布日期：${dateRange.start}${dateRange.start === dateRange.end ? '' : ` ~ ${dateRange.end}`}` : '全部日期'} · 当前累计阅读</p>
           <p className="mt-1 text-xs text-slate-500"><LastUpdated value={overview?.updated_at ?? null} /></p>
         </div>
         <div className="flex flex-wrap items-center gap-3">{dateRange && <Link href={`/content?platform=${selectedPlatform}`} className="text-sm text-indigo-300">全部日期</Link>}<a href={`/api/content/export${exportQuery.size ? `?${exportQuery}` : ''}`} className="px-4 py-2 border border-slate-600 text-slate-300 rounded-lg hover:bg-slate-800 text-sm">导出{dateRange ? '当前范围' : '全部'} CSV</a></div>
@@ -219,11 +219,28 @@ function ContentPageContent({ dateRange }: { dateRange?: ArticleDateRange }) {
             </tbody>
           </table>
         </div>
-        <div className="mt-3 flex justify-center items-center gap-3 text-sm text-slate-400">
-          <button disabled={listLoading || Boolean(listError) || page <= 1} onClick={() => setPage(value => value - 1)} className="px-3 py-1.5 border border-slate-600 rounded disabled:opacity-40">上一页</button>
-          <span>第 {page} / {listLoading || listError ? '-' : totalPages} 页</span>
-          <button disabled={listLoading || Boolean(listError) || page >= totalPages} onClick={() => setPage(value => value + 1)} className="px-3 py-1.5 border border-slate-600 rounded disabled:opacity-40">下一页</button>
-        </div>
+        <nav aria-label="文章分页" className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-sm text-slate-400">
+          <div className="flex items-center gap-3">
+            <button disabled={listLoading || Boolean(listError) || page <= 1} onClick={() => setPage(value => value - 1)} className="px-3 py-1.5 border border-slate-600 rounded disabled:opacity-40">上一页</button>
+            <span aria-live="polite" className="whitespace-nowrap tabular-nums">第 {page} / {listLoading || listError ? '-' : totalPages} 页</span>
+            <button disabled={listLoading || Boolean(listError) || page >= totalPages} onClick={() => setPage(value => value + 1)} className="px-3 py-1.5 border border-slate-600 rounded disabled:opacity-40">下一页</button>
+          </div>
+          {totalPages > 1 && <form key={JSON.stringify([selectedPlatform, search, category])} onSubmit={event => {
+            event.preventDefault();
+            if (listLoading || listError) return;
+            const form = event.currentTarget;
+            const target = Number(new FormData(form).get('page'));
+            if (!Number.isInteger(target) || target < 1 || target > totalPages) return;
+            setPage(target);
+            form.reset();
+          }}>
+            <fieldset disabled={listLoading || Boolean(listError)} className="flex items-center gap-2 disabled:opacity-40">
+              <input aria-label="跳转页码" name="page" type="number" inputMode="numeric" min={1} max={totalPages} step={1} required placeholder="页码"
+                className="w-20 rounded border border-slate-600 bg-slate-900 px-2 py-1.5 text-center tabular-nums text-slate-200" />
+              <button type="submit" className="rounded border border-slate-600 px-3 py-1.5 text-slate-200 hover:bg-slate-800">跳转</button>
+            </fieldset>
+          </form>}
+        </nav>
       </section>
 
       {editingArticle && isAdmin && (

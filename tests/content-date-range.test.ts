@@ -60,6 +60,11 @@ test('seven-day overview, list and CSV include five published articles and their
     assert.equal(list.total, 5);
     assert.equal(list.items.reduce((sum: number, row: { views: number }) => sum + row.views, 0), 150);
     assert.deepEqual(list.items.map((row: { id: number }) => row.id).sort(), [1, 2, 3, 4, 5]);
+    const day = await articles(new Request('http://localhost/api/content/articles?platform=csdn&start=2026-10-15&end=2026-10-15'));
+    assert.equal(day.status, 200);
+    const daily = await day.json();
+    assert.equal(daily.total, 1);
+    assert.equal(daily.items[0].article_title, 'article-2');
     const csvResponse = await exportArticles(new Request(`http://localhost/api/content/export?platform=csdn&${suffix}`));
     assert.equal(csvResponse.status, 200);
     const csv = await csvResponse.text();

@@ -69,7 +69,7 @@ test('cancelled browser collectors ignore historical results and unavailable syn
   }
 });
 
-test('content date filter offers independent range selection and preserves platform query state', async () => {
+test('content date filter offers single-day and range selection and preserves platform query state', async () => {
   const { ContentDateFilter } = await import('../src/components/ContentDateFilter');
   const { publicationRangeQuery } = await import('../src/lib/content-overview');
   const query = publicationRangeQuery(new URLSearchParams('platform=zhihu&start=2026-10-01&end=2026-10-02'), { start: '2026-10-20', end: '2026-10-26' });
@@ -77,6 +77,10 @@ test('content date filter offers independent range selection and preserves platf
   assert.equal(query.get('start'), '2026-10-20');
   assert.equal(publicationRangeQuery(query).has('start'), false);
   const html = load(renderToStaticMarkup(createElement(ContentDateFilter, { onChange() {} })));
-  assert.equal(html('input[type="date"]').length, 2);
+  assert.equal(html('input[type="date"]').length, 3);
+  assert.equal(html('input[aria-label="查看某天"]').length, 1);
+  const day = '2026-10-20';
+  const selected = load(renderToStaticMarkup(createElement(ContentDateFilter, { dateRange: { start: day, end: day }, onChange() {} })));
+  assert.equal(selected('input[aria-label="查看某天"]').val(), day);
   assert.ok(html('select').text().includes('最近 7 天'));
 });
