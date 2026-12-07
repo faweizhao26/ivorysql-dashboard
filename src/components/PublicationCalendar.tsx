@@ -5,6 +5,7 @@ import { addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, parseISO, 
 import { CalendarPlus, ChevronLeft, ChevronRight, Download, FilePlus2 } from 'lucide-react';
 import { publicationChannels, type PublicationPlan } from '@/lib/publication';
 import { getBeijingDate } from '@/lib/date';
+import { PublicationRecords } from './PublicationRecords';
 
 const endpoint = '/api/content/calendar';
 const blank = (): PublicationPlan => ({ id: 0, title: '', planned_date: null, channels: ['wechat', 'official'] });
@@ -19,6 +20,8 @@ export function PublicationCalendar() {
   const today = getBeijingDate();
   const [month, setMonth] = useState(today.slice(0,7)), [plans, setPlans] = useState<PublicationPlan[]>([]);
   const [mode, setMode] = useState<'calendar'|'edit'|'register'>('calendar');
+  const [recordsMonth, setRecordsMonth] = useState(today.slice(0,7));
+  const [recordsVersion, setRecordsVersion] = useState(0);
   const [draft, setDraft] = useState(blank), [busy, setBusy] = useState(false);
   const [error, setError] = useState(''), [loaded, setLoaded] = useState(false), [reload, setReload] = useState(0);
   const [receipt, setReceipt] = useState(''), [platform, setPlatform] = useState('wechat'), [title, setTitle] = useState('');
@@ -27,7 +30,7 @@ export function PublicationCalendar() {
   async function downloadCsv() {
     if (exporting) return;
     const sheet = mode === 'register' ? 'actual' : 'plan';
-    const scope = allYears ? '历年' : month.slice(0,4);
+    const scope = allYears ? '历年' : (mode === 'register' ? recordsMonth : month).slice(0,4);
     const params = new URLSearchParams({sheet});
     if (!allYears) params.set('year',scope);
     setExporting(true);setError('');
@@ -61,11 +64,25 @@ export function PublicationCalendar() {
     try { await work(); } catch(e) { setError(e instanceof Error?e.message:'保存失败'); } finally {setBusy(false);}
   }
   function refresh() { setLoaded(false);setReload(i=>i+1); }
+  function register(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const date = String(fields.get('date') ?? '');
+    void save(async () => {
+      await request('POST', { action: 'register', planId: fields.get('planId') || null, date, title, url: fields.get('url'), platform });
+      setReceipt(platform);
+      setRecordsMonth(date.slice(0,7));
+      setRecordsVersion(version => version + 1);
+      form.reset();
+      setTitle('');
+    });
+  }
   return <section className="event-workspace">
     <header className="event-heading"><h1>{mode==='register'?'发布登记':mode==='edit'?(draft.id?'编辑排期':'新增排期'):'内容发布日历'}</h1>
       <div className="event-inline">{mode!=='edit' && <>
         <select aria-label="导出范围" value={allYears?'all':'year'} onChange={e=>setAllYears(e.target.value==='all')}>
-          <option value="year">{month.slice(0,4)} 年</option><option value="all">{mode==='calendar'?'全部年份（含待排期）':'全部年份'}</option>
+          <option value="year">{(mode === 'register' ? recordsMonth : month).slice(0,4)} 年</option><option value="all">{mode==='calendar'?'全部年份（含待排期）':'全部年份'}</option>
         </select>
         <button type="button" className="event-button" disabled={exporting} onClick={downloadCsv}><Download size={16}/>{exporting?'导出中…':mode==='register'?'导出实际发布 CSV':'导出排期 CSV'}</button>
       </>}{mode==='calendar'?<>
@@ -86,7 +103,7 @@ export function PublicationCalendar() {
       <div className="event-inline">{publicationChannels.map(c=><label className="event-check" key={c.key}><input type="checkbox" checked={draft.channels.includes(c.key)} onChange={e=>setDraft({...draft,channels:e.target.checked?[...draft.channels,c.key]:draft.channels.filter(k=>k!==c.key)})}/>{c.name}</label>)}</div>
       <div className="event-inline"><button className="event-button event-primary" disabled={!draft.channels.length}>保存排期</button>{!!draft.id && <button className="event-button" type="button" onClick={()=>{if(confirm('取消此排期？已发布的文章不受影响。'))void save(async()=>{await request('DELETE',undefined,'?id='+draft.id);change('calendar');refresh();});}}>取消排期</button>}</div></fieldset>
     </form>}
-    {mode==='register' && <form onSubmit={e=>{e.preventDefault();const form=e.currentTarget, fields=new FormData(form);void save(async()=>{await request('POST',{action:'register',planId:fields.get('planId')||null,date:fields.get('date'),title,url:fields.get('url'),platform});setReceipt(platform);form.reset();setTitle('');});}}>
+    {mode==='register' && <><form onSubmit={register}>
       <fieldset disabled={busy}><div className="event-fields">
         <label className="event-field">关联排期（可选）<select name="planId" onChange={e=>{const p=plans.find(p=>p.id===Number(e.target.value));if(p){setTitle(p.title);setPlatform(p.channels[0]);}}}><option value="">独立登记</option>{plans.map(p=><option key={p.id} value={p.id}>{p.planned_date||'待排期'} · {p.title}</option>)}</select></label>
         <label className="event-field">实际发布渠道<select value={platform} onChange={e=>setPlatform(e.target.value)}>{options}</select></label>
@@ -95,6 +112,8 @@ export function PublicationCalendar() {
         <label className="event-field event-full">文章链接<input name="url" type="url" placeholder="https://" required/></label>
       </div><button className="event-button event-primary">保存发布记录</button></fieldset>
       {receipt && <p role="status">已登记，阅读量待补录。 <a className="event-text-button" href={'/content?platform='+receipt}>查看该渠道文章</a></p>}
-    </form>}
+    </form>
+    <PublicationRecords key={recordsMonth + ':' + recordsVersion} month={recordsMonth} latestMonth={today.slice(0,7)} onMonthChange={setRecordsMonth} />
+    </>}
   </section>;
 }

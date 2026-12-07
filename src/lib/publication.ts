@@ -1,9 +1,25 @@
 import { CONTENT_PLATFORMS } from './content-overview';
 import { isArticleDate } from './content-values.mjs';
 import { parseArticleId, parseArticleInput } from './article-input';
+import { getDaysInMonth, parseISO } from 'date-fns';
 
 export const publicationChannels = CONTENT_PLATFORMS.filter(p => p.key !== 'juejin');
 export interface PublicationPlan { id: number; title: string; planned_date: string | null; channels: string[] }
+
+export interface PublicationRecord {
+  id: number;
+  date: string;
+  platform: string;
+  title: string;
+  url: string | null;
+  plan_title: string | null;
+}
+
+export function publicationMonthRange(month: string) {
+  const start = month + '-01';
+  if (!isArticleDate(start) || month.startsWith('0000')) throw new RangeError('请选择有效的月份');
+  return { start, end: month + '-' + getDaysInMonth(parseISO(start)) };
+}
 
 export function parsePlan(input: Record<string, unknown>): Omit<PublicationPlan, 'id'> {
   const title = typeof input.title === 'string' ? input.title.trim() : '';
