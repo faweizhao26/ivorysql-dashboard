@@ -52,7 +52,7 @@ test('legacy snapshots without year-first fields classify only the first month o
 });
 
 test('fresh database tables exist before their timestamp migrations', () => {
-  const db = readFileSync(new URL('../src/lib/db.ts', import.meta.url), 'utf8');
+  const db = readFileSync(new URL('../src/lib/db/client.ts', import.meta.url), 'utf8');
   for (const table of ['social_stats', 'article_stats', 'article_details', 'website_stats']) {
     assert.ok(db.indexOf(`CREATE TABLE IF NOT EXISTS ${table} (`) < db.indexOf(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS updated_at`), table);
   }

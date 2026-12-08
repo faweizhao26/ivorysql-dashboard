@@ -53,8 +53,8 @@ test('deletion without an ID does not query the database', async t => {
 
 // Execute the page's actual handlers, isolating only their React state and network boundaries.
 // TypeScript is already a direct dev dependency; no browser, server, or extra package is required.
-const source = ts.createSourceFile('page.tsx', readFileSync(
-  new URL('../src/app/admin/page.tsx', import.meta.url), 'utf8',
+const source = ts.createSourceFile('EvangelistSection.tsx', readFileSync(
+  new URL('../src/components/admin/EvangelistSection.tsx', import.meta.url), 'utf8',
 ), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const section = source.statements.find((node): node is ts.FunctionDeclaration =>
   ts.isFunctionDeclaration(node) && node.name?.text === 'EvangelistSection');

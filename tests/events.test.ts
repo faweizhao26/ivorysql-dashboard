@@ -32,7 +32,7 @@ test('parses only positive integer route ids', () => {
 });
 
 test('event queries use stable ordering and bounded pagination', () => {
-  const source = read('src/lib/db.ts');
+  const source = read('src/lib/db/events.ts');
   assert.match(source, /ORDER BY e\.event_date DESC, e\.id DESC/);
   assert.match(source, /LIMIT \$\$\{values\.length \+ 1\} OFFSET \$\$\{values\.length \+ 2\}/);
   assert.match(source, /material_counts/);

@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 
 const require = createRequire(import.meta.url);
-const code = ts.transpileModule(readFileSync(new URL('../src/app/admin/page.tsx', import.meta.url), 'utf8'), {
+const code = ts.transpileModule(readFileSync(new URL('../src/components/admin/ManualDataSection.tsx', import.meta.url), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 

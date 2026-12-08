@@ -58,7 +58,7 @@ test('allows note-only materials but rejects unsafe URL schemes', () => {
 });
 
 test('schema cascades event deletion and deduplicates non-empty event URLs', () => {
-  const dbSource = readFileSync(new URL('../src/lib/db.ts', import.meta.url), 'utf8');
+  const dbSource = readFileSync(new URL('../src/lib/db/client.ts', import.meta.url), 'utf8');
   assert.match(dbSource, /event_id INTEGER NOT NULL REFERENCES activity_events\(id\) ON DELETE CASCADE/);
   assert.match(dbSource, /UNIQUE INDEX[\s\S]*activity_materials[\s\S]*\(event_id, url\)[\s\S]*url <> ''/);
 });

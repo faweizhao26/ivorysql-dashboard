@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const adminPageSource = readFileSync(
-  new URL('../src/app/admin/page.tsx', import.meta.url),
+  new URL('../src/components/admin/EvangelistSection.tsx', import.meta.url),
   'utf8'
 );
 

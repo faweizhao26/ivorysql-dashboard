@@ -47,8 +47,8 @@ export function TrendChart({ title, data, dataKey, color = '#6366F1', gradientId
   const id = gradientId || `gradient-${dataKey}`;
   const seriesColor = chartColor(color);
   return (
-    <div className="bg-slate-800/50 rounded-xl p-5 border border-slate-700/50">
-      <h3 className="text-lg font-semibold text-slate-100 mb-4">{title}</h3>
+    <div className="card p-5">
+      <h3 className="text-lg font-semibold text-primary mb-4">{title}</h3>
       <div className="h-64">
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={data} margin={{ top: 5, right: 20, left: 0, bottom: 5 }}>
@@ -95,8 +95,8 @@ interface MultiLineChartProps {
 
 export function MultiLineChart({ title, data, dataKeys, colors = ['#6366F1', '#10B981', '#F59E0B'] }: MultiLineChartProps) {
   return (
-    <div className="bg-slate-800/50 rounded-xl p-5 border border-slate-700/50">
-      <h3 className="text-lg font-semibold text-slate-100 mb-4">{title}</h3>
+    <div className="card p-5">
+      <h3 className="text-lg font-semibold text-primary mb-4">{title}</h3>
       <div className="h-64">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 5, right: 20, left: 0, bottom: 5 }}>
@@ -139,8 +139,8 @@ interface BarChartProps {
 
 export function BarChartComponent({ title, data, dataKey, color = '#6366F1' }: BarChartProps) {
   return (
-    <div className="bg-slate-800/50 rounded-xl p-5 border border-slate-700/50">
-      <h3 className="text-lg font-semibold text-slate-100 mb-4">{title}</h3>
+    <div className="card p-5">
+      <h3 className="text-lg font-semibold text-primary mb-4">{title}</h3>
       <div className="h-64">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} margin={{ top: 5, right: 20, left: 0, bottom: 5 }}>

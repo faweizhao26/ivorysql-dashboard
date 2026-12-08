@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, RefreshCw } from 'lucide-react';
+import { ArrowRight, AtSign, GitFork, MessageCircle, RefreshCw, Star, Users } from 'lucide-react';
 import { getBeijingDate } from '@/lib/date';
 import { fetchMetricPeriods, metricChange } from '@/lib/metric-periods';
 import { ComparisonStatCard, PlatformCard } from '@/components/StatCard';
@@ -135,8 +135,8 @@ export default function HomePage() {
 
   if (loading && !data) {
     return (
-      <div className="min-h-screen bg-slate-900 flex items-center justify-center">
-        <div className="text-slate-400">加载中...</div>
+      <div className="min-h-[60vh] bg-background flex items-center justify-center">
+        <div className="text-muted">加载中...</div>
       </div>
     );
   }
@@ -180,25 +180,23 @@ export default function HomePage() {
 
   return (
     <div className="space-y-6">
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-indigo-500/10 via-purple-500/10 to-indigo-500/10 border border-indigo-500/10 p-6 md:p-8">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500/5 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2" />
-        <div className="absolute bottom-0 left-0 w-48 h-48 bg-purple-500/5 rounded-full blur-3xl translate-y-1/2 -translate-x-1/2" />
-        <div className="relative flex justify-between items-center">
+      <div className="card p-6 md:p-8">
+        <div className="flex justify-between items-center gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-slate-100 mb-2">IvorySQL 社区数据中心</h1>
-            <p className="text-slate-400 text-sm max-w-md">追踪 GitHub、社交媒体、内容平台的运营数据，助力社区增长决策。</p>
-            <p className="mt-2 text-xs text-slate-500"><LastUpdated value={lastUpdated} /></p>
+            <h1 className="text-2xl font-bold text-primary mb-2">IvorySQL 社区数据中心</h1>
+            <p className="text-secondary text-sm max-w-md">追踪 GitHub、社交媒体、内容平台的运营数据，助力社区增长决策。</p>
+            <p className="mt-2 text-xs text-muted"><LastUpdated value={lastUpdated} /></p>
           </div>
           <div className="flex items-center gap-3 shrink-0">
             {displayDate && (
-              <span className="px-3 py-1 bg-amber-500/20 text-amber-400 rounded-full text-sm font-medium border border-amber-500/30 hidden sm:inline-flex">
+              <span className="px-3 py-1 bg-amber-500/15 text-amber-400 rounded-full text-sm font-medium border border-amber-500/30 hidden sm:inline-flex">
                 {displayDate}
               </span>
             )}
             <button
               disabled={loading || Boolean(error) || !data || contentLoading || Boolean(contentError)}
               onClick={() => exportDashboardData(visible, currentPeriod, contentOverview, dateRange)}
-              className="px-4 py-2 border border-slate-600 text-slate-300 rounded-lg hover:bg-slate-700 text-sm font-medium transition-colors hidden md:block"
+              className="px-4 py-2 border border-slate-600 text-secondary rounded-lg hover:bg-[var(--hover-bg)] text-sm font-medium transition-colors hidden md:block"
             >
               导出 CSV
             </button>
@@ -235,13 +233,13 @@ export default function HomePage() {
       {!loading && previous?.freshness && <p className="text-xs text-slate-500">对比期 GitHub：{formatFreshnessLabel(previous.freshness.github)}；贡献者：{formatFreshnessLabel(previous.freshness.contributors)}</p>}
 
       <div>
-        <h2 className="text-lg font-semibold text-slate-100 mb-4">核心指标</h2>
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-          <div className="animate-fade-in stagger-1"><ComparisonStatCard title="GitHub Stars" current={latestGitHub?.stars ?? '-'} previous={previousGitHub?.stars} change={metricChange(latestGitHub?.stars, previousGitHub?.stars)} icon="⭐" /></div>
-          <div className="animate-fade-in stagger-2"><ComparisonStatCard title="GitHub Forks" current={latestGitHub?.forks ?? '-'} previous={previousGitHub?.forks} change={metricChange(latestGitHub?.forks, previousGitHub?.forks)} icon="🍴" /></div>
-          <div className="animate-fade-in stagger-3"><ComparisonStatCard title="公众号关注" current={socialData.wechat?.followers ?? '-'} previous={previousSocial.wechat?.followers} change={metricChange(socialData.wechat?.followers, previousSocial.wechat?.followers)} icon="💚" /></div>
-          <div className="animate-fade-in stagger-4"><ComparisonStatCard title="Twitter 粉丝" current={socialData.twitter?.followers ?? '-'} previous={previousSocial.twitter?.followers} change={metricChange(socialData.twitter?.followers, previousSocial.twitter?.followers)} icon="🐦" /></div>
-          <div className="animate-fade-in stagger-5"><ComparisonStatCard title="贡献者数" current={currentContributors ?? '-'} previous={previousContributors} change={metricChange(currentContributors, previousContributors)} icon="👥" /></div>
+        <h2 className="text-lg font-semibold text-primary mb-4">核心指标</h2>
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+          <div className="animate-fade-in stagger-1"><ComparisonStatCard title="GitHub Stars" current={latestGitHub?.stars ?? '-'} previous={previousGitHub?.stars} change={metricChange(latestGitHub?.stars, previousGitHub?.stars)} icon={<Star size={18} aria-hidden="true" />} /></div>
+          <div className="animate-fade-in stagger-2"><ComparisonStatCard title="GitHub Forks" current={latestGitHub?.forks ?? '-'} previous={previousGitHub?.forks} change={metricChange(latestGitHub?.forks, previousGitHub?.forks)} icon={<GitFork size={18} aria-hidden="true" />} /></div>
+          <div className="animate-fade-in stagger-3"><ComparisonStatCard title="公众号关注" current={socialData.wechat?.followers ?? '-'} previous={previousSocial.wechat?.followers} change={metricChange(socialData.wechat?.followers, previousSocial.wechat?.followers)} icon={<MessageCircle size={18} aria-hidden="true" />} /></div>
+          <div className="animate-fade-in stagger-4"><ComparisonStatCard title="Twitter 粉丝" current={socialData.twitter?.followers ?? '-'} previous={previousSocial.twitter?.followers} change={metricChange(socialData.twitter?.followers, previousSocial.twitter?.followers)} icon={<AtSign size={18} aria-hidden="true" />} /></div>
+          <div className="animate-fade-in stagger-5"><ComparisonStatCard title="贡献者数" current={currentContributors ?? '-'} previous={previousContributors} change={metricChange(currentContributors, previousContributors)} icon={<Users size={18} aria-hidden="true" />} /></div>
         </div>
       </div>
 
@@ -265,8 +263,8 @@ export default function HomePage() {
       </div>
 
       <div>
-        <h2 className="text-lg font-semibold text-slate-100 mb-4">社交媒体</h2>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <h2 className="text-lg font-semibold text-primary mb-4">社交媒体</h2>
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
           {Object.entries(socialPlatforms).map(([key, { name }]) => (
             <div key={key} className="space-y-1">
               <PlatformCard
@@ -294,7 +292,7 @@ export default function HomePage() {
         <ContentPlatformCards summaries={contentOverview?.platforms || []} loading={contentLoading} dateRange={dateRange} />
       </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div>
         <ActivityTimeline events={events} title="最新动态" />
       </div>
     </div>
