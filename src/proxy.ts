@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
-import { getAccessTokenSecret, readAccessToken } from '@/lib/auth';
+import { getAccessTokenSecret, readAccessToken, timingSafeEqual } from '@/lib/auth';
 import { isMachineSyncAuthorized } from '@/lib/browser-sync-auth.mjs';
 
 const STATIC_PATTERN = /\.(js|css|png|ico|svg|woff2?|map|json|txt)$/;
@@ -16,7 +16,8 @@ function isCronRequest(request: NextRequest, pathname: string): boolean {
 
   const authHeader = request.headers.get('authorization');
   const secretHeader = request.headers.get('x-cron-secret');
-  return authHeader === `Bearer ${cronSecret}` || secretHeader === cronSecret;
+  return (authHeader !== null && timingSafeEqual(authHeader, `Bearer ${cronSecret}`))
+    || (secretHeader !== null && timingSafeEqual(secretHeader, cronSecret));
 }
 
 export function requiresAdminMutation(pathname: string, method: string): boolean {

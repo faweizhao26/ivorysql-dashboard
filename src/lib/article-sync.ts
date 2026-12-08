@@ -52,6 +52,24 @@ export async function persistSyncedArticles(
   return { success: true, articles: prepared.length };
 }
 
+const ALLOWED_REFRESH_HOSTS: Record<string, string[]> = {
+  modb: ['modb.pro', 'www.modb.pro'],
+  sf: ['segmentfault.com', 'www.segmentfault.com'],
+};
+
+function isAllowedRefreshUrl(platform: string, rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    const allowed = ALLOWED_REFRESH_HOSTS[platform];
+    if (!allowed) return false;
+    const host = parsed.hostname.toLowerCase();
+    return allowed.includes(host);
+  } catch {
+    return false;
+  }
+}
+
 export async function refreshKnownArticleMetrics(
   platform: string,
   parser: (html: string, url: string) => SyncedArticle | null,
@@ -69,6 +87,11 @@ export async function refreshKnownArticleMetrics(
     while (queue.length > 0) {
       const article = queue.shift();
       if (!article?.article_url) continue;
+      if (!isAllowedRefreshUrl(platform, article.article_url)) {
+        failed += 1;
+        console.warn(`${platform} article refresh skipped disallowed URL:`, article.article_url);
+        continue;
+      }
       try {
         const html = await fetchSyncHtml(article.article_url);
         const current = parser(html, article.article_url);

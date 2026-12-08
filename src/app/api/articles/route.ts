@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getBeijingDate, shiftDate } from '@/lib/date';
 import { 
   getArticleDetailsByPlatform, 
+  getArticleDetailsByDateRange,
   getArticleDetailsForDate,
   getLatestArticleDetails,
   getAllArticleDetailsPlatforms,
@@ -24,17 +25,26 @@ function mutationError(error: unknown) {
   return NextResponse.json({ error: '文章操作失败，未保存任何更改，请重试' }, { status: 500 });
 }
 
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   
   const endDate = searchParams.get('end') || getBeijingDate();
   const startDateParam = searchParams.get('start');
+  if (!ISO_DATE_RE.test(endDate) || (startDateParam !== null && !ISO_DATE_RE.test(startDateParam))) {
+    return NextResponse.json({ error: 'Invalid date format, expected YYYY-MM-DD' }, { status: 400 });
+  }
   
   let startDate: string;
   if (startDateParam) {
     startDate = startDateParam;
   } else {
-    const days = parseInt(searchParams.get('days') || '30', 10);
+    const rawDays = searchParams.get('days');
+    const days = rawDays === null ? 30 : Number(rawDays);
+    if (!Number.isInteger(days) || days < 0 || days > 3650) {
+      return NextResponse.json({ error: 'Invalid days parameter' }, { status: 400 });
+    }
     startDate = shiftDate(endDate, -days);
   }
 
@@ -53,7 +63,7 @@ export async function GET(request: Request) {
         });
       }
       if (isSingleDay) {
-        const data = await getArticleDetailsForDate(startDate);
+        const data = (await getArticleDetailsForDate(startDate)).filter(d => d.platform === platform);
         const latest = await getLatestArticleDetails(platform);
         return NextResponse.json({ 
           platform, 
@@ -68,16 +78,14 @@ export async function GET(request: Request) {
       return NextResponse.json({ platform, data: filtered });
     }
 
-    const platforms = await getAllArticleDetailsPlatforms();
+    const [platforms, rows] = await Promise.all([
+      getAllArticleDetailsPlatforms(),
+      getArticleDetailsByDateRange(startDate, endDate),
+    ]);
     const allData: Record<string, ArticleDetails[]> = {};
-    const maxDays = 3650; // 10 years - get all data
-
-    for (const p of platforms) {
-      const data = await getArticleDetailsByPlatform(p, maxDays);
-      const filtered = data.filter((d) => d.date >= startDate && d.date <= endDate);
-      if (filtered.length > 0) {
-        allData[p] = filtered;
-      }
+    for (const row of rows) {
+      if (!allData[row.platform]) allData[row.platform] = [];
+      allData[row.platform].push(row);
     }
 
     return NextResponse.json({

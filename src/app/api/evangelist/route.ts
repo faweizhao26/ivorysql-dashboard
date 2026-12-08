@@ -11,6 +11,9 @@ export async function GET(request: Request) {
 
   try {
     if (participantId) {
+      if (!/^[1-9]\d*$/.test(participantId)) {
+        return NextResponse.json({ error: 'Invalid participant_id' }, { status: 400 });
+      }
       const contResult = await pool.query(
         'SELECT * FROM evangelist_contributions WHERE participant_id=$1 ORDER BY date DESC, id DESC',
         [participantId]
@@ -101,6 +104,7 @@ export async function DELETE(request: Request) {
   const id = searchParams.get('id');
   const type = searchParams.get('type');
   if (!id) return NextResponse.json({ error: 'ID required' }, { status: 400 });
+  if (!/^[1-9]\d*$/.test(id)) return NextResponse.json({ error: 'Invalid ID' }, { status: 400 });
 
   try {
     if (type === 'contribution') {

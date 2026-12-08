@@ -109,15 +109,19 @@ export default function DownloadsPage() {
 
       {/* Docker Repos Detail */}
       <div>
-        <h2 className="text-lg font-semibold text-slate-100 mb-4">Docker 镜像明细</h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          {dockerRepos.map((r) => (
-            <div key={r.name} className="card p-4 flex justify-between items-center">
-              <span className="text-sm text-slate-300">{r.name}</span>
-              <span className="font-bold text-slate-200">{r.pulls.toLocaleString()}</span>
-            </div>
-          ))}
-        </div>
+        <h2 className="text-lg font-semibold text-primary mb-4">Docker 镜像明细</h2>
+        {dockerRepos.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {dockerRepos.map((r) => (
+              <div key={r.name} className="card p-4 flex justify-between items-center">
+                <span className="text-sm text-secondary">{r.name}</span>
+                <span className="font-bold text-primary tabular-nums">{r.pulls.toLocaleString()}</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p role="status" className="text-sm text-muted">{!downloads && !error ? '正在加载 Docker 镜像明细…' : '暂无 Docker 镜像下载明细'}</p>
+        )}
       </div>
 
       {/* GitHub Releases Detail */}

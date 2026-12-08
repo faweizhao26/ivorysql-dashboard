@@ -1,10 +1,12 @@
+import { timingSafeEqual } from '@/lib/auth';
 import { getBeijingDate } from '@/lib/date';
 import { recentlyClosedPeriods } from '@/lib/report-period';
 import { saveOperationsDraft } from '@/lib/operations-report-store';
 
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
-  if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+  const auth = request.headers.get('authorization');
+  if (!secret || !auth || !timingSafeEqual(auth, `Bearer ${secret}`)) return Response.json({ error: 'Unauthorized' }, { status: 401 });
   const results = [];
   for (const period of recentlyClosedPeriods(getBeijingDate())) {
     try {

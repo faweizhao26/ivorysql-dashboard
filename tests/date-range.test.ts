@@ -30,7 +30,7 @@ test('comparisons use date-only arithmetic regardless of server daylight saving 
     start: '2026-12-31', end: '2026-12-31',
   });
   assert.deepEqual(getComparisonRange({ start: '2024-02-29', end: '2024-03-01' }, 'year-over-year'), {
-    start: '2023-03-01', end: '2023-03-01',
+    start: '2023-02-28', end: '2023-03-01',
   });
   assert.equal(getComparisonRange(range, 'custom'), null);
 });

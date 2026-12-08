@@ -6,6 +6,7 @@ export async function GET() {
     const data = await getLatestSocialStats();
     return NextResponse.json({ ok: true, count: data.length });
   } catch (error) {
-    return NextResponse.json({ ok: false, error: error instanceof Error ? error.message : undefined }, { status: 500 });
+    console.error('Health check failed:', error);
+    return NextResponse.json({ ok: false, error: 'Database unavailable' }, { status: 500 });
   }
 }

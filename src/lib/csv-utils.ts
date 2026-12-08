@@ -6,7 +6,8 @@ export function downloadCSV(rows: Record<string, unknown>[], filename: string) {
 
   function escapeCell(value: unknown): string {
     if (value === null || value === undefined) return '';
-    const str = String(value);
+    const raw = String(value);
+    const str = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
     return /[,"\r\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
   }
 

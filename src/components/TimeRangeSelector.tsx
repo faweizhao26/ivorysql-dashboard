@@ -61,13 +61,16 @@ export function getComparisonRange(range: DateRange, mode: Comparison['mode']): 
   }
   
   if (mode === 'year-over-year') {
-    const start = new Date(`${range.start}T00:00:00Z`);
-    const end = new Date(`${range.end}T00:00:00Z`);
-    start.setUTCFullYear(start.getUTCFullYear() - 1);
-    end.setUTCFullYear(end.getUTCFullYear() - 1);
+    const shiftYear = (iso: string) => {
+      const [y, m, d] = iso.split('-').map(Number);
+      const targetYear = y - 1;
+      const lastDay = new Date(Date.UTC(targetYear, m, 0)).getUTCDate();
+      const clampedDay = Math.min(d, lastDay);
+      return `${String(targetYear).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
+    };
     return {
-      start: start.toISOString().split('T')[0],
-      end: end.toISOString().split('T')[0]
+      start: shiftYear(range.start),
+      end: shiftYear(range.end)
     };
   }
   
@@ -114,12 +117,13 @@ export function TimeRangeSelector({ onRangeChange, allowComparison = true }: Tim
   };
 
   const handleComparisonChange = () => {
-    if (preset === 'custom' && !validCustomRange) return;
     const newEnabled = !comparisonEnabled;
+    if (newEnabled && preset === 'custom' && !validCustomRange) return;
     setComparisonEnabled(newEnabled);
+    if (preset === 'custom' && !validCustomRange) return;
     
     const range = preset === 'custom' 
-      ? { start: customStart, end: customEnd } 
+      ? validCustomRange! 
       : getDateRange(preset);
     
     const comparison = newEnabled 
@@ -132,11 +136,8 @@ export function TimeRangeSelector({ onRangeChange, allowComparison = true }: Tim
   const handleComparisonModeChange = (mode: Comparison['mode']) => {
     setComparisonMode(mode);
     
-    const range = preset === 'custom' 
-      ? { start: customStart, end: customEnd } 
-      : getDateRange(preset);
-    
     if (comparisonEnabled && (preset !== 'custom' || validCustomRange)) {
+      const range = preset === 'custom' ? validCustomRange! : getDateRange(preset);
       const comparison = { enabled: true, mode, customRange: getComparisonRange(range, mode) ?? undefined };
       onRangeChange({ ...range, comparison });
     }
@@ -196,7 +197,7 @@ export function TimeRangeSelector({ onRangeChange, allowComparison = true }: Tim
             <input
               type="checkbox"
               checked={comparisonEnabled}
-              disabled={preset === 'custom' && !validCustomRange}
+              disabled={preset === 'custom' && !validCustomRange && !comparisonEnabled}
               onChange={handleComparisonChange}
               className="w-4 h-4 text-indigo-600 rounded border-slate-600 bg-slate-900 focus:ring-indigo-500"
             />
@@ -234,27 +235,12 @@ export function TimeRangeSelector({ onRangeChange, allowComparison = true }: Tim
         <p role="alert" className="mt-2 text-sm text-red-400">开始日期不能晚于结束日期</p>
       )}
 
-      {allowComparison && comparisonEnabled && comparisonMode === 'previous' && (
+      {allowComparison && comparisonEnabled && (preset !== 'custom' || validCustomRange) && (
         <div className="mt-3 text-sm text-slate-400">
           对比时间段: 
           {(() => {
-            const range = preset === 'custom' 
-              ? { start: customStart, end: customEnd } 
-              : getDateRange(preset);
-            const comp = getComparisonRange(range, 'previous');
-            return comp ? ` ${comp.start} ~ ${comp.end}` : '';
-          })()}
-        </div>
-      )}
-
-      {allowComparison && comparisonEnabled && comparisonMode === 'year-over-year' && (
-        <div className="mt-3 text-sm text-slate-400">
-          对比时间段: 
-          {(() => {
-            const range = preset === 'custom' 
-              ? { start: customStart, end: customEnd } 
-              : getDateRange(preset);
-            const comp = getComparisonRange(range, 'year-over-year');
+            const range = preset === 'custom' ? validCustomRange! : getDateRange(preset);
+            const comp = getComparisonRange(range, comparisonMode);
             return comp ? ` ${comp.start} ~ ${comp.end}` : '';
           })()}
         </div>

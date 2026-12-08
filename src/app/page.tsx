@@ -196,7 +196,7 @@ export default function HomePage() {
             <button
               disabled={loading || Boolean(error) || !data || contentLoading || Boolean(contentError)}
               onClick={() => exportDashboardData(visible, currentPeriod, contentOverview, dateRange)}
-              className="px-4 py-2 border border-slate-600 text-secondary rounded-lg hover:bg-[var(--hover-bg)] text-sm font-medium transition-colors hidden md:block"
+              className="px-3 sm:px-4 py-2 border border-slate-600 text-secondary rounded-lg hover:bg-[var(--hover-bg)] text-sm font-medium transition-colors"
             >
               导出 CSV
             </button>
@@ -275,7 +275,7 @@ export default function HomePage() {
                 change={metricChange(socialData[key]?.followers, previousSocial[key]?.followers)}
                 changePeriod={comparePeriod ? comparison?.mode === 'year-over-year' ? 'vs 去年同期' : 'vs 上期' : undefined}
               />
-              <p className="px-1 text-xs text-slate-500">{formatFreshnessLabel(data?.freshness?.social[key])}</p>
+              <p className="px-1 text-xs text-slate-500">{formatFreshnessLabel(visible?.freshness?.social[key])}</p>
               {!loading && comparison?.enabled && <p className="px-1 text-xs text-slate-500">对比期：{formatFreshnessLabel(previous?.freshness?.social[key])}</p>}
             </div>
           ))}

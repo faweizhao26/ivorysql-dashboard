@@ -2,9 +2,9 @@ export type AccessLevel = 'admin' | 'viewer' | 'evangelist';
 
 export function resolvePasswordAccess(password: unknown, config: { accessPassword: string; adminPassword: string; viewerPassword?: string }): AccessLevel | null {
   if (typeof password !== 'string' || !password) return null;
-  if (password === config.adminPassword) return 'admin';
-  if (password === config.accessPassword) return 'evangelist';
-  if (config.viewerPassword && password === config.viewerPassword) return 'viewer';
+  if (timingSafeEqual(password, config.adminPassword)) return 'admin';
+  if (timingSafeEqual(password, config.accessPassword)) return 'evangelist';
+  if (config.viewerPassword && timingSafeEqual(password, config.viewerPassword)) return 'viewer';
   return null;
 }
 
@@ -38,7 +38,7 @@ function isAccessLevel(value: string): value is AccessLevel {
   return value === 'admin' || value === 'viewer' || value === 'evangelist';
 }
 
-function timingSafeEqual(a: string, b: string): boolean {
+export function timingSafeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   let result = 0;
   for (let i = 0; i < a.length; i++) {

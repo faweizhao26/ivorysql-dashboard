@@ -21,28 +21,31 @@ export async function GET(request: Request) {
       return NextResponse.json({ platform, data, freshness });
     }
 
-    const platforms = await getAllSocialPlatforms();
+    const [platforms, rangeRows, latest] = await Promise.all([
+      getAllSocialPlatforms(),
+      getSocialStatsByDateRange(startDate, endDate),
+      getLatestSocialStats(endDate),
+    ]);
     if (platforms.length === 0) {
       return NextResponse.json({ platforms: [], social: [] });
     }
 
-    const [allData, latest] = await Promise.all([
-      Promise.all(
-      platforms.map(async (p) => {
-        const data = await getSocialStatsByDateRange(startDate, endDate, p);
-        return { platform: p, data };
-      })),
-      getLatestSocialStats(endDate),
-    ]);
+    const rowsByPlatform = new Map<string, typeof rangeRows>();
+    for (const row of rangeRows) {
+      const list = rowsByPlatform.get(row.platform) ?? [];
+      list.push(row);
+      rowsByPlatform.set(row.platform, list);
+    }
 
     const freshness = createPlatformFreshness(
       platforms,
       isSingleDay ? startDate : undefined,
-      allData.flatMap(item => item.data),
+      rangeRows,
       latest,
     );
-    const social = allData.flatMap(({ platform, data }) => {
-      const fallback = freshness[platform].data;
+    const social = platforms.flatMap((p) => {
+      const data = rowsByPlatform.get(p) ?? [];
+      const fallback = freshness[p].data;
       return data.length || !fallback ? data : [fallback];
     });
     return NextResponse.json({ platforms, social, freshness });

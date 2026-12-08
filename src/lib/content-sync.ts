@@ -1,6 +1,7 @@
 import { isArticleDate } from './content-values.mjs';
 export { normalizeMetric } from './content-values.mjs';
 import { normalizeMetric } from './content-values.mjs';
+import { getBeijingDate } from './date';
 
 export const ARTICLE_SYNC_LIMIT = 50;
 
@@ -79,7 +80,7 @@ export function parseJuejinResponse(payload: JuejinResponse): {
     const info = item.article_info;
     if (!id || !info?.title || !info.ctime) return [];
 
-    const date = new Date(Number(info.ctime) * 1000).toISOString().slice(0, 10);
+    const date = getBeijingDate(new Date(Number(info.ctime) * 1000));
     return [{
       title: info.title,
       url: `https://juejin.cn/post/${id}`,

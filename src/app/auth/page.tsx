@@ -35,30 +35,31 @@ export default function AuthPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-900 p-5">
-      <div className="bg-slate-800 rounded-2xl p-10 w-full max-w-md border border-slate-700 shadow-2xl">
+    <div className="min-h-[calc(100dvh-96px)] flex items-center justify-center p-4">
+      <div className="card p-8 sm:p-10 w-full max-w-md shadow-sm">
         <div className="text-center mb-8">
-          <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+          <div className="w-12 h-12 mx-auto mb-4 rounded-xl bg-[var(--accent-solid)] flex items-center justify-center">
             <span className="text-white font-bold text-xl">I</span>
           </div>
-          <h1 className="text-2xl font-bold text-slate-100 mb-2">IvorySQL 数据中心</h1>
-          <p className="text-slate-400 text-sm">请输入密码访问</p>
+          <h1 className="text-2xl font-bold text-primary mb-2">IvorySQL 数据中心</h1>
+          <p className="text-secondary text-sm">请输入密码访问</p>
         </div>
 
         <form onSubmit={handleSubmit}>
           <div className="mb-6">
             <input
               type="password"
+              aria-label="访问密码"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="输入密码"
-              className="w-full px-4 py-3 bg-slate-900 border border-slate-600 rounded-xl text-slate-200 text-base focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-colors"
+              className="w-full px-4 py-3 rounded-lg text-base transition-colors"
               autoFocus
             />
           </div>
 
           {error && (
-            <div className="bg-red-500/10 text-red-400 p-3 rounded-lg mb-4 text-sm text-center border border-red-500/20">
+            <div role="alert" className="bg-red-500/10 text-red-400 p-3 rounded-lg mb-4 text-sm text-center border border-red-500/20">
               {error}
             </div>
           )}
@@ -66,13 +67,13 @@ export default function AuthPage() {
           <button
             type="submit"
             disabled={loading || !password}
-            className="w-full py-3 text-base font-semibold text-white rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-lg shadow-indigo-500/20"
+            className="w-full py-3 text-base font-semibold rounded-lg btn-primary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {loading ? '验证中...' : '进入面板'}
           </button>
         </form>
 
-        <div className="mt-6 p-4 bg-slate-900/50 rounded-lg border border-slate-700/50">
+        <div className="mt-6 p-4 rounded-lg bg-[var(--field-bg)] border border-[var(--card-border)]">
           <p className="text-xs text-slate-500 mb-1">
             <span className="text-slate-400 font-medium">布道者密码：</span>仅查看布道者数据
           </p>

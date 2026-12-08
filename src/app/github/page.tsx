@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { BarChart3, CheckCircle2, CircleDot, Clock, Eye, FileText, GitFork, GitMerge, GitPullRequest, PenLine, RefreshCw, Rocket, Sparkles, Sprout, Star, Users } from 'lucide-react';
 import { getBeijingDate } from '@/lib/date';
 import { StatCard, calculateChange } from '@/components/StatCard';
 import { TimeRangeSelector, DateRange } from '@/components/TimeRangeSelector';
@@ -180,21 +181,21 @@ export default function GitHubPage() {
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
           {[...Array(6)].map((_, i) => (
             <div key={i} className="card p-6">
-              <div className="h-4 w-20 bg-slate-700 rounded mb-4"></div>
-              <div className="h-8 w-24 bg-slate-700 rounded mb-2"></div>
-              <div className="h-3 w-16 bg-slate-700 rounded"></div>
+              <div className="h-4 w-20 loading-skeleton mb-4"></div>
+              <div className="h-8 w-24 loading-skeleton mb-2"></div>
+              <div className="h-3 w-16 loading-skeleton"></div>
             </div>
           ))}
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="card p-5 h-72">
-            <div className="h-6 w-32 bg-slate-700 rounded mb-4"></div>
-            <div className="h-full bg-slate-700/50 rounded"></div>
+          <div className="card p-5 h-72 flex flex-col">
+            <div className="h-6 w-32 loading-skeleton mb-4"></div>
+            <div className="flex-1 loading-skeleton"></div>
           </div>
-          <div className="card p-5 h-72">
-            <div className="h-6 w-32 bg-slate-700 rounded mb-4"></div>
-            <div className="h-full bg-slate-700/50 rounded"></div>
+          <div className="card p-5 h-72 flex flex-col">
+            <div className="h-6 w-32 loading-skeleton mb-4"></div>
+            <div className="flex-1 loading-skeleton"></div>
           </div>
         </div>
       </div>
@@ -232,8 +233,8 @@ export default function GitHubPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap gap-3 justify-between items-center">
         <div className="flex items-center gap-3">
-          <span className="text-2xl">📊</span>
-          <h1 className="text-2xl font-bold text-slate-100">GitHub 数据</h1>
+          <BarChart3 size={24} className="text-[var(--accent-text)]" aria-hidden="true" />
+          <h1 className="text-2xl font-bold text-primary">GitHub 数据</h1>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {displayDate && (
@@ -273,111 +274,118 @@ export default function GitHubPage() {
         </div>
       )}
 
-      {loadError ? <div><p role="alert" className="text-red-400">{loadError}</p><button onClick={() => setSyncVer(value => value + 1)}>重试</button></div> : pending ? skeleton : <>
+      {loadError ? (
+        <div role="alert" className="card p-6 flex flex-wrap items-center justify-between gap-4">
+          <p className="text-sm text-red-400">{loadError}</p>
+          <button type="button" onClick={() => setSyncVer(value => value + 1)} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-600 text-sm text-secondary hover:bg-[var(--hover-bg)]">
+            <RefreshCw size={14} aria-hidden="true" />重试
+          </button>
+        </div>
+      ) : pending ? skeleton : <>
       <div>
-        <h2 className="text-lg font-semibold text-slate-100 mb-4">仓库基础指标</h2>
+        <h2 className="text-lg font-semibold text-primary mb-4">仓库基础指标</h2>
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
           <StatCard
             title="Stars"
             value={latestGitHub?.stars || 0}
             change={prevGitHub ? calculateChange(latestGitHub?.stars || 0, prevGitHub.stars) : undefined}
-            icon="⭐"
+            icon={<Star size={18} aria-hidden="true" />}
           />
           <StatCard
             title="Forks"
             value={latestGitHub?.forks || 0}
             change={prevGitHub ? calculateChange(latestGitHub?.forks || 0, prevGitHub.forks) : undefined}
-            icon="🍴"
+            icon={<GitFork size={18} aria-hidden="true" />}
           />
           <StatCard
             title="Watchers"
             value={latestGitHub?.watchers || 0}
-            icon="👀"
+            icon={<Eye size={18} aria-hidden="true" />}
           />
           <StatCard
             title="Open Issues"
             value={latestGitHub?.open_issues || 0}
-            icon="📋"
+            icon={<CircleDot size={18} aria-hidden="true" />}
           />
           <StatCard
             title="Open PRs"
             value={latestGitHub?.open_prs || 0}
-            icon="🔀"
+            icon={<GitPullRequest size={18} aria-hidden="true" />}
           />
           <StatCard
             title="Releases"
             value={latestGitHub?.releases_count || 0}
-            icon="🚀"
+            icon={<Rocket size={18} aria-hidden="true" />}
           />
         </div>
       </div>
 
       <div>
-        <h2 className="text-lg font-semibold text-slate-100 mb-4">主仓库主分支代码贡献者</h2>
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+        <h2 className="text-lg font-semibold text-primary mb-4">主仓库主分支代码贡献者</h2>
+        <div className="max-w-xs">
           <StatCard
             title="主分支代码贡献者"
             value={latestContributors?.main_repo_code_contributors ?? latestGitHub?.contributors ?? 0}
-            icon="👥"
+            icon={<Users size={18} aria-hidden="true" />}
           />
         </div>
       </div>
 
       <div>
-        <div className="flex items-baseline gap-3 mb-4">
-          <h2 className="text-lg font-semibold text-slate-100">社区 Issue / PR 参与者</h2>
-          <span className="text-xs text-slate-400">
+        <div className="flex flex-wrap items-baseline gap-3 mb-4">
+          <h2 className="text-lg font-semibold text-primary">社区 Issue / PR 参与者</h2>
+          <span className="text-xs text-muted">
             {latestContributors?.main_repo_activity_since || '待同步'} 至 {latestContributors?.date || '待同步'} · 创建 Issue/PR 即计入参与
           </span>
         </div>
-        <p className="text-xs text-slate-500 mb-4">
+        <p className="text-xs text-muted mb-4">
           PR 是否合并不影响社区参与统计；已合并 PR 单独计入有效代码贡献参考，未合并 PR 保留为社区贡献记录。
         </p>
-        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
           <StatCard
             title="去重参与者"
             value={latestContributors?.main_repo_unique_creators ?? 0}
-            icon="👥"
+            icon={<Users size={18} aria-hidden="true" />}
           />
           <StatCard
             title="Issue 创建数"
             value={latestContributors?.main_repo_issue_count ?? 0}
-            icon="📋"
+            icon={<CircleDot size={18} aria-hidden="true" />}
           />
           <StatCard
             title="PR 提交数"
             value={latestContributors?.main_repo_pr_count ?? 0}
-            icon="🔀"
+            icon={<GitPullRequest size={18} aria-hidden="true" />}
           />
           <StatCard
             title="已合并 PR"
             value={latestContributors?.main_repo_merged_pr_count ?? 0}
-            icon="✅"
+            icon={<CheckCircle2 size={18} aria-hidden="true" />}
           />
           <StatCard
             title="未合并 PR"
             value={latestContributors?.main_repo_unmerged_pr_count ?? 0}
-            icon="⏳"
+            icon={<Clock size={18} aria-hidden="true" />}
           />
           <StatCard
             title="Issue 创建者"
             value={latestContributors?.main_repo_issue_creators ?? 0}
-            icon="📝"
+            icon={<FileText size={18} aria-hidden="true" />}
           />
           <StatCard
             title="PR 提交者"
             value={latestContributors?.main_repo_pr_creators ?? 0}
-            icon="✍️"
+            icon={<PenLine size={18} aria-hidden="true" />}
           />
           <StatCard
             title="已合并 PR 贡献者"
             value={latestContributors?.main_repo_merged_pr_creators ?? 0}
-            icon="🧩"
+            icon={<GitMerge size={18} aria-hidden="true" />}
           />
           <StatCard
             title="未合并 PR 提交者"
             value={latestContributors?.main_repo_unmerged_pr_creators ?? 0}
-            icon="📝"
+            icon={<Clock size={18} aria-hidden="true" />}
           />
         </div>
         {mainRepoContributors.length > 0 && (
@@ -408,13 +416,13 @@ export default function GitHubPage() {
             <span className="text-xs text-slate-400">快照：{latestContributors?.date}。创建 Issue 或合并 PR 计为有效贡献；年内首次（往年已贡献）与历史首次互不重复。已合并 PR 按合并月归档。</span>
           </div>
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-4 mb-4">
-            <StatCard title={`${year} 贡献者`} value={annualContributors.size} icon="👥" />
-            <StatCard title={`${year} 年首次贡献者`} value={annualYearFirstContributors} icon="✨" />
-            <StatCard title="历史首次贡献者" value={annualHistoricalNewContributors} icon="🌱" />
-            <StatCard title="Issue" value={annualIssues} icon="📋" />
-            <StatCard title="PR 记录" value={annualPrs} icon="🔀" />
-            <StatCard title="已合并 PR" value={annualMergedPrs} icon="✅" />
-            <StatCard title="未合并 PR" value={annualUnmergedPrs} icon="⏳" />
+            <StatCard title={`${year} 贡献者`} value={annualContributors.size} icon={<Users size={18} aria-hidden="true" />} />
+            <StatCard title={`${year} 年首次贡献者`} value={annualYearFirstContributors} icon={<Sparkles size={18} aria-hidden="true" />} />
+            <StatCard title="历史首次贡献者" value={annualHistoricalNewContributors} icon={<Sprout size={18} aria-hidden="true" />} />
+            <StatCard title="Issue" value={annualIssues} icon={<CircleDot size={18} aria-hidden="true" />} />
+            <StatCard title="PR 记录" value={annualPrs} icon={<GitPullRequest size={18} aria-hidden="true" />} />
+            <StatCard title="已合并 PR" value={annualMergedPrs} icon={<CheckCircle2 size={18} aria-hidden="true" />} />
+            <StatCard title="未合并 PR" value={annualUnmergedPrs} icon={<Clock size={18} aria-hidden="true" />} />
           </div>
           <div className="space-y-3">
             {monthlyActivity.map(month => (

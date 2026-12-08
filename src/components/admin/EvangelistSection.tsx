@@ -79,7 +79,7 @@ export default function EvangelistSection() {
 
     const previousOverflow = document.body.style.overflow;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setEditingCont(null);
+      if (event.key === 'Escape') closeContributionDrawer();
     };
 
     document.body.style.overflow = 'hidden';
@@ -207,9 +207,22 @@ export default function EvangelistSection() {
     }
   }
 
-  async function deleteContribution(id: number) { if (!confirm('确定删除？')) return;
-    await fetch('/api/evangelist?id=' + id + '&type=contribution', { method: 'DELETE', credentials: 'include' });
-    if (selectedId) fetchContributions(selectedId); fetchParticipants(); }
+  async function deleteContribution(id: number) {
+    if (!confirm('确定删除？')) return;
+    try {
+      const res = await fetch('/api/evangelist?id=' + id + '&type=contribution', { method: 'DELETE', credentials: 'include' });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || '请稍后重试');
+      }
+      await Promise.all([
+        selectedId ? fetchContributions(selectedId) : Promise.resolve(),
+        fetchParticipants(),
+      ]);
+    } catch (error) {
+      alert('删除失败: ' + (error instanceof Error ? error.message : '请稍后重试'));
+    }
+  }
 
   const categories = EVANGELIST_CATEGORIES;
 
@@ -305,7 +318,7 @@ export default function EvangelistSection() {
                   <td className="py-2 px-2 text-slate-300">{c.category}</td>
                   <td className="py-2 px-2 text-slate-300">{c.type}</td>
                   <td className="py-2 px-2 text-slate-200 max-w-xs truncate">
-                    {c.url ? <a href={c.url} target="_blank" className="text-indigo-400 hover:underline">{c.title || c.url}</a> : (c.title || '-')}
+                    {c.url ? <a href={c.url} target="_blank" rel="noopener noreferrer" className="text-indigo-400 hover:underline">{c.title || c.url}</a> : (c.title || '-')}
                   </td>
                   <td className="py-2 px-2 text-right font-bold text-slate-200">{c.points}</td>
                   <td className="py-2 px-2 text-right">

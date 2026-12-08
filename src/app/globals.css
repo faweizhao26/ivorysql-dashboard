@@ -118,15 +118,15 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 1
 .app-content [class*="blur-3xl"] { display: none; }
 .app-content > div > [class*="bg-gradient-to-"] { background-color: var(--card-bg); border-color: var(--card-border); }
 
-[data-theme="light"] :is(.bg-slate-900, .bg-slate-900\/80, .bg-slate-900\/50, .bg-slate-800\/50) { background-color: var(--card-bg); }
-[data-theme="light"] .bg-slate-800 { background-color: var(--field-bg); }
+[data-theme="light"] :is(.bg-slate-950, .bg-slate-900, .bg-slate-900\/80, .bg-slate-900\/50, .bg-slate-800\/50) { background-color: var(--card-bg); }
+[data-theme="light"] :is(.bg-slate-800, .bg-slate-800\/60) { background-color: var(--field-bg); }
 [data-theme="light"] :is(.text-slate-50, .text-slate-100, .text-slate-200) { color: var(--text-primary); }
 [data-theme="light"] :is(.text-slate-300, .text-slate-400) { color: var(--text-secondary); }
 [data-theme="light"] :is(.text-slate-500, .text-slate-600) { color: var(--text-muted); }
 [data-theme="light"] :is(.border-slate-700\/50, .border-slate-700, .border-slate-800, .border-slate-800\/50) { border-color: var(--card-border); }
 [data-theme="light"] :is([class*="border-slate-700"], [class*="border-slate-800"]) { border-color: var(--card-border); }
 [data-theme="light"] .border-slate-600 { border-color: #bac3cf; }
-[data-theme="light"] :is(.hover\:bg-slate-700\/30:hover, .hover\:bg-slate-800:hover, .hover\:bg-slate-700:hover, .hover\:bg-slate-700\/50:hover) { background-color: var(--hover-bg); }
+[data-theme="light"] :is(.hover\:bg-slate-700\/30:hover, .hover\:bg-slate-800:hover, .hover\:bg-slate-800\/50:hover, .hover\:bg-slate-800\/30:hover, .hover\:bg-slate-700:hover, .hover\:bg-slate-700\/50:hover) { background-color: var(--hover-bg); }
 [data-theme="light"] :is(.text-indigo-300, .text-indigo-400, .text-blue-300, .text-blue-400) { color: #2164da; }
 [data-theme="light"] :is(.text-purple-300, .text-purple-400) { color: #7940ac; }
 [data-theme="light"] :is(.text-emerald-300, .text-emerald-400, .text-green-300, .text-green-400) { color: #087a54; }

@@ -65,7 +65,11 @@ export async function saveCommunityEvent(event: CommunityEvent): Promise<void> {
   await query(`
     INSERT INTO community_events 
     (date, source, title, description, url, event_type)
-    VALUES ($1, $2, $3, $4, $5, $6)
+    SELECT $1, $2, $3, $4, $5, $6
+    WHERE NOT EXISTS (
+      SELECT 1 FROM community_events
+      WHERE date = $1 AND event_type = $6 AND COALESCE(NULLIF(url, ''), title) = COALESCE(NULLIF($5, ''), $3)
+    )
   `, [event.date, event.source, event.title, event.description, event.url, event.event_type]);
 }
 

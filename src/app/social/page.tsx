@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Monitor } from 'lucide-react';
 import { getBeijingDate } from '@/lib/date';
 import { fetchMetricPeriods } from '@/lib/metric-periods';
 import { TimeRangeSelector, DateRange, Comparison } from '@/components/TimeRangeSelector';
@@ -62,16 +63,16 @@ export default function SocialPage() {
   if (loading && !data) {
     return (
       <div className="space-y-6">
-        <div className="h-12 bg-slate-800/50 rounded-xl" />
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="h-12 card" />
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {[...Array(4)].map((_, i) => (
-            <div key={i} className="card p-8 h-48 animate-pulse">
-              <div className="h-4 w-24 bg-slate-700 rounded mb-4" />
-              <div className="h-10 w-32 bg-slate-700 rounded mb-3" />
+            <div key={i} className="card p-8 h-48">
+              <div className="h-4 w-24 loading-skeleton mb-4" />
+              <div className="h-10 w-32 loading-skeleton mb-3" />
               <div className="grid grid-cols-3 gap-3">
-                <div className="h-12 bg-slate-700 rounded-lg" />
-                <div className="h-12 bg-slate-700 rounded-lg" />
-                <div className="h-12 bg-slate-700 rounded-lg" />
+                <div className="h-12 loading-skeleton" />
+                <div className="h-12 loading-skeleton" />
+                <div className="h-12 loading-skeleton" />
               </div>
             </div>
           ))}
@@ -87,18 +88,16 @@ export default function SocialPage() {
 
   return (
     <div className="space-y-6">
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-indigo-500/5 to-purple-500/5 border border-indigo-500/10 p-6">
-        <div className="flex justify-between items-center">
+      <div className="card p-6">
+        <div className="flex flex-wrap justify-between items-center gap-3">
           <div className="flex items-center gap-4">
-            <div className="w-10 h-10 rounded-xl bg-indigo-500/20 flex items-center justify-center">
-              <svg className="w-5 h-5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <rect x="2" y="3" width="20" height="14" rx="2" ry="2" /><line x1="8" y1="21" x2="16" y2="21" /><line x1="12" y1="17" x2="12" y2="21" />
-              </svg>
+            <div className="w-10 h-10 rounded-lg bg-[var(--accent-soft)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
+              <Monitor size={20} aria-hidden="true" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-slate-100">社交媒体</h1>
-              <p className="text-slate-500 text-sm">{displayDate ? '单日数据快照' : '时段数据概览'}</p>
-              <p className="mt-1 text-xs text-slate-500"><LastUpdated value={lastUpdated} /></p>
+              <h1 className="text-2xl font-bold text-primary">社交媒体</h1>
+              <p className="text-muted text-sm">{displayDate ? '单日数据快照' : '时段数据概览'}</p>
+              <p className="mt-1 text-xs text-muted"><LastUpdated value={lastUpdated} /></p>
             </div>
           </div>
           <div className="flex items-center gap-3">
@@ -127,7 +126,7 @@ export default function SocialPage() {
       {loading && <p role="status" className="text-sm text-slate-400">正在更新数据…</p>}
       {(error || comparisonError) && <p role="alert" className="text-sm text-amber-400">{error || comparisonError}</p>}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {socialPlatforms.map(({ key, name, accent, description }, index) => {
           return (
             <div key={key} className="card p-8 relative overflow-hidden group" style={{ animationDelay: `${index * 0.1}s` }}>

@@ -210,7 +210,13 @@ function ContentPageContent({ dateRange }: { dateRange?: ArticleDateRange }) {
               {listLoading ? <tr><td colSpan={isAdmin ? 6 : 5} className="px-4 py-10 text-center text-slate-500">加载中...</td></tr> : items.length === 0 ? <tr><td colSpan={isAdmin ? 6 : 5} className="px-4 py-10 text-center text-slate-500">{listError ? '文章暂不可用' : '暂无匹配文章'}</td></tr> : items.map(article => (
                 <tr key={article.id} className="border-b border-slate-700/50 last:border-0">
                   <td className="px-4 py-3 text-slate-400">{article.published_date || article.date}</td>
-                  <td className="max-w-md px-4 py-3"><a href={article.article_url || '#'} target={article.article_url ? '_blank' : undefined} rel="noreferrer" className="text-indigo-400 hover:underline">{article.article_title}</a></td>
+                  <td className="max-w-md px-4 py-3">
+                    {article.article_url && /^https?:\/\//i.test(article.article_url) ? (
+                      <a href={article.article_url} target="_blank" rel="noopener noreferrer" className="text-indigo-400 hover:underline">{article.article_title}</a>
+                    ) : (
+                      <span className="text-primary">{article.article_title}</span>
+                    )}
+                  </td>
                   <td className="px-4 py-3 text-slate-400">{article.content_category || '-'}</td><td className="px-4 py-3 text-slate-400">{article.content_source || '-'}</td>
                   <td className="px-4 py-3 text-right text-slate-200">{formatArticleMetric(article.views)}</td>
                   {isAdmin && <td className="px-4 py-3"><button disabled={saving} onClick={() => { setWriteError(''); setEditingArticle({ ...article }); }} className="mr-3 text-indigo-400">编辑</button><button disabled={saving} onClick={() => deleteArticle(article)} className="text-red-400">删除</button></td>}
@@ -245,18 +251,20 @@ function ContentPageContent({ dateRange }: { dateRange?: ArticleDateRange }) {
 
       {editingArticle && isAdmin && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onMouseDown={() => { if (!saving) setEditingArticle(null); }}>
-          <form onSubmit={saveEdit} onMouseDown={event => event.stopPropagation()} className="w-full max-w-2xl rounded-lg border border-slate-700 bg-slate-900 p-5 space-y-4">
-            <h3 className="text-lg font-semibold text-slate-100">编辑文章</h3>
-            <label className="block text-sm">累计阅读量
-              <input type="number" min="0" max="2147483647" step="1" placeholder="待补录" value={editingArticle.views ?? ''} onChange={event => setEditingArticle({ ...editingArticle, views: event.target.value === '' ? null : Number(event.target.value) })} className="w-full px-3 py-2 bg-slate-950 border border-slate-600 rounded text-slate-200" />
+          <form role="dialog" aria-modal="true" aria-labelledby="edit-article-title" onSubmit={saveEdit} onMouseDown={event => event.stopPropagation()} className="card w-full max-w-2xl p-5 space-y-4">
+            <h3 id="edit-article-title" className="text-lg font-semibold text-primary">编辑文章</h3>
+            <label className="block text-sm text-secondary">累计阅读量
+              <input type="number" min="0" max="2147483647" step="1" placeholder="待补录" value={editingArticle.views ?? ''} onChange={event => setEditingArticle({ ...editingArticle, views: event.target.value === '' ? null : Number(event.target.value) })} className="mt-1 w-full px-3 py-2 rounded" />
             </label>
-            <input required value={editingArticle.article_title} onChange={event => setEditingArticle({ ...editingArticle, article_title: event.target.value })} className="w-full px-3 py-2 bg-slate-950 border border-slate-600 rounded text-slate-200" />
+            <label className="block text-sm text-secondary">文章标题
+              <input required value={editingArticle.article_title} onChange={event => setEditingArticle({ ...editingArticle, article_title: event.target.value })} className="mt-1 w-full px-3 py-2 rounded" />
+            </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <select value={editingArticle.content_category || ''} onChange={event => setEditingArticle({ ...editingArticle, content_category: event.target.value })} className="px-3 py-2 bg-slate-950 border border-slate-600 rounded text-slate-200"><option value="">未分类</option>{categories.map(item => <option key={item}>{item}</option>)}</select>
-              <input value={editingArticle.content_source || ''} onChange={event => setEditingArticle({ ...editingArticle, content_source: event.target.value })} placeholder="内容来源" className="px-3 py-2 bg-slate-950 border border-slate-600 rounded text-slate-200" />
+              <select aria-label="内容分类" value={editingArticle.content_category || ''} onChange={event => setEditingArticle({ ...editingArticle, content_category: event.target.value })} className="px-3 py-2 rounded"><option value="">未分类</option>{categories.map(item => <option key={item}>{item}</option>)}</select>
+              <input aria-label="内容来源" value={editingArticle.content_source || ''} onChange={event => setEditingArticle({ ...editingArticle, content_source: event.target.value })} placeholder="内容来源" className="px-3 py-2 rounded" />
             </div>
             {writeError && <p role="alert" className="text-sm text-red-400">{writeError}</p>}
-            <div className="flex justify-end gap-2"><button type="button" disabled={saving} onClick={() => setEditingArticle(null)} className="px-4 py-2 text-slate-300">取消</button><button type="submit" disabled={saving} className="px-4 py-2 rounded bg-indigo-600 text-white disabled:opacity-50">{saving ? '保存中…' : '保存'}</button></div>
+            <div className="flex justify-end gap-2"><button type="button" disabled={saving} onClick={() => setEditingArticle(null)} className="px-4 py-2 text-secondary">取消</button><button type="submit" disabled={saving} className="px-4 py-2 rounded btn-primary disabled:opacity-50">{saving ? '保存中…' : '保存'}</button></div>
           </form>
         </div>
       )}

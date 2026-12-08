@@ -12,6 +12,31 @@ import { eventAccess } from '@/lib/event-access';
 
 const denied = () => NextResponse.json({ error: '仅管理员可管理提醒配置' }, { status: 403 });
 
+function isSafeWebhookUrl(raw: unknown): boolean {
+  if (raw === undefined || raw === null || raw === '') return true;
+  if (typeof raw !== 'string') return false;
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (
+      host === 'localhost' ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal') ||
+      host === '::1' ||
+      host.startsWith('fc') ||
+      host.startsWith('fd') ||
+      host.startsWith('fe80:') ||
+      /^(127\.|10\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function GET(request: Request) {
   if (await eventAccess() !== 'admin') return denied();
   const { searchParams } = new URL(request.url);
@@ -49,12 +74,19 @@ export async function POST(request: Request) {
     if (!isReminderEligible(platform)) {
       return NextResponse.json({ error: 'This platform is retired from update reminders' }, { status: 400 });
     }
+    if (!isSafeWebhookUrl(webhook_url)) {
+      return NextResponse.json({ error: 'Webhook URL 必须是公网 HTTPS 地址' }, { status: 400 });
+    }
+    const freq = update_frequency_days === undefined || update_frequency_days === null ? 7 : Number(update_frequency_days);
+    if (!Number.isInteger(freq) || freq < 1 || freq > 365) {
+      return NextResponse.json({ error: '更新频率必须为 1–365 之间的整数' }, { status: 400 });
+    }
 
     await saveReminderSettings({
       platform,
-      update_frequency_days: update_frequency_days || 7,
+      update_frequency_days: freq,
       reminder_enabled: reminder_enabled !== undefined ? (reminder_enabled ? 1 : 0) : 1,
-      webhook_url
+      webhook_url: typeof webhook_url === 'string' && webhook_url.trim() ? webhook_url.trim() : undefined
     });
 
     return NextResponse.json({ success: true });
@@ -78,10 +110,14 @@ export async function PUT(request: Request) {
       const settings = await getReminderSettings(platform) as ReminderSettings | null;
       
       if (settings?.webhook_url) {
+        if (!isSafeWebhookUrl(settings.webhook_url)) {
+          return NextResponse.json({ error: 'Webhook URL 不安全，请重新配置公网 HTTPS 地址' }, { status: 400 });
+        }
         try {
           const response = await fetch(settings.webhook_url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
+            signal: AbortSignal.timeout(10_000),
             body: JSON.stringify({
               content: `🔔 数据更新提醒：${platform} 已经 ${settings.update_frequency_days} 天没有更新数据了，请及时更新！`
             })

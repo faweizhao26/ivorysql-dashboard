@@ -191,7 +191,7 @@ export async function getActivityEvents(days: number = 365): Promise<ActivityEve
   );
   return result.rows.map(row => ({
     ...row,
-    collected_data: JSON.parse(row.collected_data || '{}')
+    collected_data: parseCollectedData(row.collected_data)
   }));
 }
 
@@ -202,7 +202,7 @@ export async function getActivityEventsByDateRange(startDate: string, endDate: s
   );
   return result.rows.map(row => ({
     ...row,
-    collected_data: JSON.parse(row.collected_data || '{}')
+    collected_data: parseCollectedData(row.collected_data)
   }));
 }
 
@@ -210,7 +210,7 @@ export async function getAllActivityEvents(): Promise<ActivityEventParsed[]> {
   const result = await query('SELECT * FROM activity_events ORDER BY event_date DESC');
   return result.rows.map(row => ({
     ...row,
-    collected_data: JSON.parse(row.collected_data || '{}')
+    collected_data: parseCollectedData(row.collected_data)
   }));
 }
 

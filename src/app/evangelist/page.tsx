@@ -1,6 +1,7 @@
 'use client';
 
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { Award, ChevronDown, ChevronUp, RefreshCw } from 'lucide-react';
 import { getBeijingDate } from '@/lib/date';
 import { COMMUNITY_EVANGELIST_POINTS } from '@/lib/evangelist-milestone';
 import { downloadCSV } from '@/lib/csv-utils';
@@ -91,7 +92,9 @@ export default function EvangelistPage() {
   const [failed, setFailed] = useState(false);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [contributions, setContributions] = useState<Record<number, Contribution[]>>({});
-  const [loadingContributions, setLoadingContributions] = useState(false);
+  const [loadingContributionId, setLoadingContributionId] = useState<number | null>(null);
+  const [contributionError, setContributionError] = useState<string | null>(null);
+  const contributionRequestRef = useRef(0);
 
   useEffect(() => { fetchData(); }, []);
 
@@ -106,22 +109,38 @@ export default function EvangelistPage() {
     finally { setLoading(false); }
   }
 
+  async function loadContributions(pid: number) {
+    const requestId = ++contributionRequestRef.current;
+    setLoadingContributionId(pid);
+    setContributionError(null);
+    try {
+      const res = await fetch(`/api/evangelist?participant_id=${pid}`, { credentials: 'include' });
+      if (!res.ok) throw new Error('贡献记录加载失败');
+      const data = await res.json();
+      if (requestId === contributionRequestRef.current) {
+        setContributions(prev => ({ ...prev, [pid]: data.contributions || [] }));
+      }
+    } catch (e) {
+      if (requestId === contributionRequestRef.current) {
+        setContributionError(e instanceof Error ? e.message : '贡献记录加载失败，请重试');
+      }
+    } finally {
+      if (requestId === contributionRequestRef.current) {
+        setLoadingContributionId(null);
+      }
+    }
+  }
+
   async function toggleExpand(pid: number) {
     if (expandedId === pid) {
       setExpandedId(null);
+      setContributionError(null);
       return;
     }
     setExpandedId(pid);
+    setContributionError(null);
     if (!contributions[pid]) {
-      setLoadingContributions(true);
-      try {
-        const res = await fetch(`/api/evangelist?participant_id=${pid}`, { credentials: 'include' });
-        if (res.ok) {
-          const data = await res.json();
-          setContributions(prev => ({ ...prev, [pid]: data.contributions || [] }));
-        }
-      } catch (e) { console.error(e); }
-      finally { setLoadingContributions(false); }
+      await loadContributions(pid);
     }
   }
 
@@ -144,41 +163,56 @@ export default function EvangelistPage() {
   }
 
   const top3 = participants.slice(0, 3);
-  if (failed) return <div role="alert">布道者数据加载失败。 <button onClick={fetchData}>重试</button></div>;
+  if (failed) {
+    return (
+      <div role="alert" className="card p-6 flex flex-wrap items-center justify-between gap-4">
+        <p className="text-sm text-red-400">布道者数据加载失败。</p>
+        <button type="button" onClick={fetchData} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-600 text-sm text-secondary hover:bg-[var(--hover-bg)]">
+          <RefreshCw size={14} aria-hidden="true" />重试
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-amber-500/10 via-orange-500/10 to-amber-500/10 border border-amber-500/10 p-6">
-        <div className="flex justify-between items-center">
+      <div className="card p-6">
+        <div className="flex flex-wrap justify-between items-center gap-3">
           <div className="flex items-center gap-4">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/20 flex items-center justify-center">
-              <svg className="w-5 h-5 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <circle cx="12" cy="8" r="6" /><path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11" />
-              </svg>
+            <div className="w-10 h-10 rounded-lg bg-[var(--accent-soft)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
+              <Award size={20} aria-hidden="true" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-slate-100">布道者计划 2026</h1>
-              <p className="text-slate-500 text-sm">共 {participants.length} 人参与 · {participants.filter(p => p.total_points >= 100).length} 位社区布道者 · {participants.filter(p => p.total_points >= 300).length} 位高级布道者</p>
+              <h1 className="text-2xl font-bold text-primary">布道者计划 2026</h1>
+              <p className="text-muted text-sm">共 {participants.length} 人参与 · {participants.filter(p => p.total_points >= 100).length} 位社区布道者 · {participants.filter(p => p.total_points >= 300).length} 位高级布道者</p>
             </div>
           </div>
-          <button onClick={handleExport} className="px-4 py-2 border border-slate-600 text-slate-300 rounded-lg hover:bg-slate-700 text-sm transition-colors">导出 CSV</button>
+          <button onClick={handleExport} className="px-4 py-2 border border-slate-600 text-secondary rounded-lg hover:bg-[var(--hover-bg)] text-sm transition-colors">导出 CSV</button>
         </div>
       </div>
 
       {/* Top 3 */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {top3.map((p, i) => (
-          <div key={p.id} className="card p-6 text-center relative cursor-pointer" onClick={() => toggleExpand(p.id)}>
-            <div className="absolute top-3 left-3 text-2xl">{['🥇', '🥈', '🥉'][i]}</div>
+          <div
+            key={p.id}
+            role="button"
+            tabIndex={0}
+            aria-expanded={expandedId === p.id}
+            onClick={() => toggleExpand(p.id)}
+            onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void toggleExpand(p.id); } }}
+            className="card p-6 text-center relative cursor-pointer"
+          >
+            <div className="absolute top-3 left-3 text-xs font-bold px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent-text)] tabular-nums">#{i + 1}</div>
             <div className="absolute top-3 right-3">
               <span className={`text-xs px-2 py-0.5 rounded-full ${levelBadge(p.total_points).color}`}>{levelBadge(p.total_points).label}</span>
             </div>
             <div className="mx-auto mb-3">
               <EvangelistAvatar participantId={p.id} name={p.name} avatarUrl={p.avatar_url} size="large" />
             </div>
-            <div className="font-bold text-lg text-slate-200 mb-1">{p.name}</div>
-            {p.title && <div className="text-slate-400 text-sm mb-2">{p.title}</div>}
-            <div className="text-3xl font-bold text-amber-400">{p.total_points} <span className="text-sm text-slate-500">分</span></div>
+            <div className="font-bold text-lg text-primary mb-1">{p.name}</div>
+            {p.title && <div className="text-secondary text-sm mb-2">{p.title}</div>}
+            <div className="text-3xl font-bold text-amber-400 tabular-nums">{p.total_points} <span className="text-sm text-muted">分</span></div>
           </div>
         ))}
       </div>
@@ -206,7 +240,10 @@ export default function EvangelistPage() {
                 <Fragment key={p.id}>
                   <tr
                     key={p.id}
+                    tabIndex={0}
+                    aria-expanded={isExpanded}
                     onClick={() => toggleExpand(p.id)}
+                    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void toggleExpand(p.id); } }}
                     className={`border-b border-slate-700/50 hover:bg-slate-700/30 cursor-pointer transition-colors ${isExpanded ? 'bg-indigo-500/10 border-l-2 border-l-indigo-500' : ''}`}
                   >
                     <td className="py-3 px-4 text-slate-500 font-mono">{i + 1}</td>
@@ -216,8 +253,8 @@ export default function EvangelistPage() {
                         <span className="font-medium text-slate-200">
                           {p.name}
                         </span>
-                        <span className={`text-xs px-2 py-0.5 rounded-full transition-colors ${isExpanded ? 'bg-indigo-500/20 text-indigo-300' : 'text-slate-500'}`}>
-                          {isExpanded ? '▲ 收起' : '▼ 明细'}
+                        <span className={`inline-flex items-center gap-0.5 text-xs px-2 py-0.5 rounded-full transition-colors ${isExpanded ? 'bg-indigo-500/20 text-indigo-300' : 'text-slate-500'}`}>
+                          {isExpanded ? <><ChevronUp size={12} aria-hidden="true" />收起</> : <><ChevronDown size={12} aria-hidden="true" />明细</>}
                         </span>
                       </div>
                       <small className="mt-1 block text-slate-400 md:hidden">首次达标：{qualificationLabel(p)}</small>
@@ -232,9 +269,14 @@ export default function EvangelistPage() {
                   {isExpanded && (
                     <tr key={`${p.id}-detail`}>
                       <td colSpan={6} className="p-0">
-                        <div className="mx-4 mb-3 rounded-lg bg-slate-900 border border-slate-600 overflow-hidden">
-                          {loadingContributions ? (
+                        <div className="mx-4 mb-3 rounded-lg bg-slate-900 border border-slate-600 overflow-x-auto">
+                          {loadingContributionId === p.id ? (
                             <div className="text-slate-400 text-center py-6">加载中...</div>
+                          ) : contributionError ? (
+                            <div role="alert" className="text-red-400 text-center py-6 text-sm">
+                              {contributionError}
+                              <button type="button" onClick={() => void loadContributions(p.id)} className="ml-3 underline text-indigo-400">重试</button>
+                            </div>
                           ) : memberContributions.length === 0 ? (
                             <div className="text-slate-500 text-center py-6">暂无贡献记录</div>
                           ) : (

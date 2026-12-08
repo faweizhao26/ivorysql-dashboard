@@ -55,7 +55,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (level) setSessionExpired(false);
         else if (res.status === 401 && pathname !== '/auth') setSessionExpired(true);
       } catch (error) {
-        if (!controller.signal.aborted) { console.error('Auth check failed:', error); setIsLoggedIn(false); setAccessLevel(null); }
+        if (!controller.signal.aborted) { console.error('Auth check failed:', error); }
       } finally { if (!controller.signal.aborted) setLoading(false); }
     }
     checkAuth();
@@ -69,7 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           <div className="w-full max-w-sm rounded-lg border border-slate-600 bg-slate-900 p-6 text-slate-100 shadow-xl">
             <h2 id="session-expired-title" className="text-lg font-semibold">登录已失效</h2>
             <p className="mt-2 text-sm text-slate-400">请重新登录后继续操作。</p>
-            <Link href={`/auth?redirect=${encodeURIComponent(pathname)}`} className="mt-5 inline-block rounded border border-slate-500 px-4 py-2 text-sm font-medium">重新登录</Link>
+            <Link href={`/auth?redirect=${encodeURIComponent(typeof window !== 'undefined' ? pathname + window.location.search : pathname)}`} className="mt-5 inline-block rounded border border-slate-500 px-4 py-2 text-sm font-medium">重新登录</Link>
           </div>
         </div>
       )}

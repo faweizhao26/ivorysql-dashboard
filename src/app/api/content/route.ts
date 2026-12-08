@@ -7,13 +7,15 @@ import { getLatestSyncStatus } from '@/lib/sync-runs';
 export async function GET(request: Request) {
   try {
     const range = parseArticleDateRange(new URL(request.url).searchParams);
-    const summaries = await getArticlePlatformSummaries(range);
     let syncUnavailable = false;
-    const runs = await getLatestSyncStatus().catch(error => {
-      console.error('Error fetching content collection status:', error);
-      syncUnavailable = true;
-      return [];
-    });
+    const [summaries, runs] = await Promise.all([
+      getArticlePlatformSummaries(range),
+      getLatestSyncStatus().catch(error => {
+        console.error('Error fetching content collection status:', error);
+        syncUnavailable = true;
+        return [];
+      }),
+    ]);
     const byRun = new Map(runs.map(run => [run.platform, run]));
     const byPlatform = new Map(summaries.map(row => [row.platform, row]));
     const platforms = CONTENT_PLATFORMS.map(({ key }) => {

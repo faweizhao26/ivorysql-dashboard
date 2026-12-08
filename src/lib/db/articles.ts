@@ -224,6 +224,14 @@ export async function getArticleDetailsForDate(date: string): Promise<ArticleDet
   return result.rows;
 }
 
+export async function getArticleDetailsByDateRange(startDate: string, endDate: string): Promise<ArticleDetails[]> {
+  const result = await query(
+    'SELECT * FROM article_details WHERE date >= $1 AND date <= $2 ORDER BY date DESC, views DESC',
+    [startDate, endDate]
+  );
+  return result.rows;
+}
+
 export async function getLatestArticleDetails(platform: string): Promise<ArticleDetails[]> {
   const result = await query(
     'SELECT * FROM article_details WHERE platform = $1 AND date = (SELECT MAX(date) FROM article_details WHERE platform = $1) ORDER BY views DESC',

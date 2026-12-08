@@ -123,7 +123,12 @@ export default function ReminderSection({ onSettingsChange }: { onSettingsChange
                 onChange={(e) => setPlatform(e.target.value)}
                 className="w-full px-3 py-2 bg-slate-800 border border-slate-600 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
               >
-                {[...articlePlatforms, ...platforms.social.map(p => ({ value: p.value, label: p.label }))].map((p) => (
+                {Array.from(
+                  new Map(
+                    [...articlePlatforms, ...platforms.social.map(p => ({ value: p.value, label: p.label }))]
+                      .map(p => [p.value, p])
+                  ).values()
+                ).map((p) => (
                   <option key={p.value} value={p.value}>{p.label}</option>
                 ))}
               </select>
