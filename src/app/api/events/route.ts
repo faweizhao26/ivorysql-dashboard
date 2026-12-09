@@ -61,6 +61,7 @@ export async function PUT(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    if (await eventAccess() !== 'admin') return NextResponse.json({ error: '需要管理员权限' }, { status: 403 });
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
 

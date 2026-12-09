@@ -23,19 +23,21 @@ export default function ManualDataSection() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  const fetchRecords = useCallback(async () => {
+  const fetchRecords = useCallback(async (signal?: AbortSignal) => {
     try {
-      const res = await fetch(`/api/manual?category=${category}`);
+      const res = await fetch(`/api/manual?category=${category}`, { signal });
       if (!res.ok) throw new Error('Failed to fetch');
       const data = await res.json();
-      setRecords(data);
+      if (!signal?.aborted) setRecords(data);
     } catch (err) {
-      console.error(err);
+      if (!signal?.aborted) console.error(err);
     }
   }, [category]);
 
   useEffect(() => {
-    fetchRecords();
+    const controller = new AbortController();
+    fetchRecords(controller.signal);
+    return () => controller.abort();
   }, [fetchRecords]);
 
   async function handleSubmit(e: React.FormEvent) {

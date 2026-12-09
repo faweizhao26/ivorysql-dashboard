@@ -1,0 +1,24 @@
+export const ARTICLE_CATEGORIES = [
+  'PG 技术日志',
+  '社区活动相关',
+  '社区新闻动态',
+  '发版公告',
+  'IvorySQL 技术文章-研发供稿',
+  'IvorySQL 技术文章-来自社区',
+  'PG 技术文章-非翻译',
+  'PG 技术文章-翻译',
+  'HOW 2026 演讲整理',
+  'HOW 2025 演讲整理',
+  '节日祝福',
+  '其他',
+] as const;
+
+export const ARTICLE_SOURCES = [
+  '研发供稿',
+  '布道者投稿',
+  '活动演讲',
+  'PGnexus 邮件',
+  '社区',
+  'PGWeekly',
+  '其他',
+] as const;

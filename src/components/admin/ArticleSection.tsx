@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getBeijingDate } from '@/lib/date';
 import { formatArticleMetric } from '@/lib/content-values.mjs';
+import { ARTICLE_CATEGORIES, ARTICLE_SOURCES } from '@/lib/article-taxonomy';
 import { articlePlatforms } from './constants';
 
 interface ArticleEntry {
@@ -37,21 +38,23 @@ export default function ArticleSection({ onDataChange }: { onDataChange: () => v
   const [isEditing, setIsEditing] = useState(false);
   const ARTICLES_PER_PAGE = 5;
 
-  const fetchArticles = useCallback(async () => {
+  const fetchArticles = useCallback(async (signal?: AbortSignal) => {
     try {
-      const res = await fetch(`/api/articles?platform=${platform}&all=true`);
+      const res = await fetch(`/api/articles?platform=${platform}&all=true`, { signal });
       if (res.ok) {
         const data = await res.json();
-        setArticles(data.data || []);
+        if (!signal?.aborted) setArticles(data.data || []);
       }
     } catch (err) {
-      console.error(err);
+      if (!signal?.aborted) console.error(err);
     }
   }, [platform]);
 
   useEffect(() => {
-    fetchArticles();
+    const controller = new AbortController();
+    fetchArticles(controller.signal);
     setPage(1);
+    return () => controller.abort();
   }, [fetchArticles]);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -264,18 +267,10 @@ export default function ArticleSection({ onDataChange }: { onDataChange: () => v
               <select value={contentCategory} onChange={(e) => setContentCategory(e.target.value)}
                 className="w-full px-3 py-2 bg-slate-800 border border-slate-600 rounded-lg text-slate-200 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
                 <option value="">-- 不设置 --</option>
-                <option>PG 技术日志</option>
-                <option>社区活动相关</option>
-                <option>社区新闻动态</option>
-                <option>发版公告</option>
-                <option>IvorySQL 技术文章-研发供稿</option>
-                <option>IvorySQL 技术文章-来自社区</option>
-                <option>PG 技术文章-非翻译</option>
-                <option>PG 技术文章-翻译</option>
-                <option>HOW 2026 演讲整理</option>
-                <option>HOW 2025 演讲整理</option>
-                <option>节日祝福</option>
-                <option>其他</option>
+                {contentCategory && !ARTICLE_CATEGORIES.includes(contentCategory as typeof ARTICLE_CATEGORIES[number]) && (
+                  <option value={contentCategory}>{contentCategory}</option>
+                )}
+                {ARTICLE_CATEGORIES.map(item => <option key={item} value={item}>{item}</option>)}
               </select>
             </div>
 
@@ -284,13 +279,10 @@ export default function ArticleSection({ onDataChange }: { onDataChange: () => v
               <select value={contentSource} onChange={(e) => setContentSource(e.target.value)}
                 className="w-full px-3 py-2 bg-slate-800 border border-slate-600 rounded-lg text-slate-200 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
                 <option value="">-- 不设置 --</option>
-                <option>研发供稿</option>
-                <option>布道者投稿</option>
-                <option>活动演讲</option>
-                <option>PGnexus 邮件</option>
-                <option>社区</option>
-                <option>PGWeekly</option>
-                <option>其他</option>
+                {contentSource && !ARTICLE_SOURCES.includes(contentSource as typeof ARTICLE_SOURCES[number]) && (
+                  <option value={contentSource}>{contentSource}</option>
+                )}
+                {ARTICLE_SOURCES.map(item => <option key={item} value={item}>{item}</option>)}
               </select>
             </div>
           </div>

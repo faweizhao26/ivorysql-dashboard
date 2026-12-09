@@ -12,6 +12,7 @@ import { CONTENT_PLATFORMS, contentDateQuery, publicationRangeQuery, resolveCont
 import { parseArticleDateRange, type ArticleDateRange } from '@/lib/article-query';
 import { useAuth } from '@/app/auth-provider';
 import LastUpdated from '@/components/LastUpdated';
+import { ARTICLE_CATEGORIES, ARTICLE_SOURCES } from '@/lib/article-taxonomy';
 import { formatArticleMetric } from '@/lib/content-values.mjs';
 
 interface ArticleDetail {
@@ -28,12 +29,7 @@ interface ArticleDetail {
   content_source?: string;
 }
 
-const categories = [
-  'PG 技术日志', '社区活动相关', '社区新闻动态', '发版公告',
-  'IvorySQL 技术文章-研发供稿', 'IvorySQL 技术文章-来自社区',
-  'PG 技术文章-非翻译', 'PG 技术文章-翻译', 'HOW 2026 演讲整理',
-  'HOW 2025 演讲整理', '节日祝福', '其他',
-];
+const categories = ARTICLE_CATEGORIES;
 
 export default function ContentPage() {
   return <Suspense fallback={<div className="py-24 text-center text-slate-400">加载中...</div>}><ContentPageRoute /></Suspense>;
@@ -84,6 +80,19 @@ function ContentPageContent({ dateRange }: { dateRange?: ArticleDateRange }) {
     setPage(1);
     window.history.pushState(null, '', `/content?${query}`);
   }
+
+  useEffect(() => {
+    setPage(1);
+  }, [selectedPlatform]);
+
+  useEffect(() => {
+    if (!editingArticle) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !saving) setEditingArticle(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editingArticle, saving]);
 
   const loadArticles = useCallback(async () => {
     articleController.current?.abort();
@@ -260,8 +269,20 @@ function ContentPageContent({ dateRange }: { dateRange?: ArticleDateRange }) {
               <input required value={editingArticle.article_title} onChange={event => setEditingArticle({ ...editingArticle, article_title: event.target.value })} className="mt-1 w-full px-3 py-2 rounded" />
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <select aria-label="内容分类" value={editingArticle.content_category || ''} onChange={event => setEditingArticle({ ...editingArticle, content_category: event.target.value })} className="px-3 py-2 rounded"><option value="">未分类</option>{categories.map(item => <option key={item}>{item}</option>)}</select>
-              <input aria-label="内容来源" value={editingArticle.content_source || ''} onChange={event => setEditingArticle({ ...editingArticle, content_source: event.target.value })} placeholder="内容来源" className="px-3 py-2 rounded" />
+              <select aria-label="内容分类" value={editingArticle.content_category || ''} onChange={event => setEditingArticle({ ...editingArticle, content_category: event.target.value })} className="px-3 py-2 rounded">
+                <option value="">未分类</option>
+                {editingArticle.content_category && !categories.includes(editingArticle.content_category as typeof categories[number]) && (
+                  <option value={editingArticle.content_category}>{editingArticle.content_category}</option>
+                )}
+                {categories.map(item => <option key={item} value={item}>{item}</option>)}
+              </select>
+              <select aria-label="内容来源" value={editingArticle.content_source || ''} onChange={event => setEditingArticle({ ...editingArticle, content_source: event.target.value })} className="px-3 py-2 rounded">
+                <option value="">未设置来源</option>
+                {editingArticle.content_source && !ARTICLE_SOURCES.includes(editingArticle.content_source as typeof ARTICLE_SOURCES[number]) && (
+                  <option value={editingArticle.content_source}>{editingArticle.content_source}</option>
+                )}
+                {ARTICLE_SOURCES.map(item => <option key={item} value={item}>{item}</option>)}
+              </select>
             </div>
             {writeError && <p role="alert" className="text-sm text-red-400">{writeError}</p>}
             <div className="flex justify-end gap-2"><button type="button" disabled={saving} onClick={() => setEditingArticle(null)} className="px-4 py-2 text-secondary">取消</button><button type="submit" disabled={saving} className="px-4 py-2 rounded btn-primary disabled:opacity-50">{saving ? '保存中…' : '保存'}</button></div>

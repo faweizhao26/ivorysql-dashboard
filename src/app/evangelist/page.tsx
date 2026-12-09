@@ -144,6 +144,8 @@ export default function EvangelistPage() {
     }
   }
 
+  const currentYear = getBeijingDate().slice(0, 4);
+
   function handleExport() {
     const rows = participants.map((p, i) => ({
       排名: i + 1,
@@ -155,7 +157,7 @@ export default function EvangelistPage() {
       加入日期: p.joined_date || '',
       简介: p.bio || '',
     }));
-    downloadCSV(rows, 'ivorysql-evangelist-2026');
+    downloadCSV(rows, `ivorysql-evangelist-${currentYear}`);
   }
 
   if (loading) {
@@ -183,7 +185,7 @@ export default function EvangelistPage() {
               <Award size={20} aria-hidden="true" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-primary">布道者计划 2026</h1>
+              <h1 className="text-2xl font-bold text-primary">布道者计划 {currentYear}</h1>
               <p className="text-muted text-sm">共 {participants.length} 人参与 · {participants.filter(p => p.total_points >= 100).length} 位社区布道者 · {participants.filter(p => p.total_points >= 300).length} 位高级布道者</p>
             </div>
           </div>
