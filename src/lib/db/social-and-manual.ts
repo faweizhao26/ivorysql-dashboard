@@ -104,6 +104,21 @@ export async function getAllSocialPlatforms(): Promise<string[]> {
   return result.rows.map(r => r.platform);
 }
 
+export async function getSocialStatsThrough(endDate: string, platform?: string): Promise<SocialStats[]> {
+  if (platform) {
+    const result = await query(
+      'SELECT * FROM social_stats WHERE date <= $1 AND platform = $2 ORDER BY date ASC',
+      [endDate, platform]
+    );
+    return result.rows;
+  }
+  const result = await query(
+    'SELECT * FROM social_stats WHERE date <= $1 ORDER BY date ASC',
+    [endDate]
+  );
+  return result.rows;
+}
+
 export async function getSocialStatsByDateRange(startDate: string, endDate: string, platform?: string): Promise<SocialStats[]> {
   if (platform) {
     const result = await query(
