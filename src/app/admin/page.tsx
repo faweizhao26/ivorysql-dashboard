@@ -8,6 +8,7 @@ import ManualDataSection from '@/components/admin/ManualDataSection';
 import ArticleSection from '@/components/admin/ArticleSection';
 import ReminderSection from '@/components/admin/ReminderSection';
 import EvangelistSection from '@/components/admin/EvangelistSection';
+import { getPlatformLabel } from '@/lib/platform-labels';
 
 type TabType = 'manual' | 'articles' | 'reminders' | 'sync' | 'events' | 'evangelist';
 
@@ -76,7 +77,7 @@ export default function AdminPage() {
               <ul className="mt-2 space-y-1">
                 {stalePlatforms.map(p => (
                   <li key={p.platform} className="text-sm text-amber-300/80">
-                    • {p.platform} - {p.daysSinceUpdate === null ? '暂无更新记录' : `已 ${p.daysSinceUpdate} 天未更新`}（建议 {p.updateFrequency} 天内更新）
+                    • {getPlatformLabel(p.platform)} - {p.daysSinceUpdate === null ? '暂无更新记录' : `已 ${p.daysSinceUpdate} 天未更新`}（建议 {p.updateFrequency} 天内更新）
                   </li>
                 ))}
               </ul>
@@ -105,7 +106,7 @@ export default function AdminPage() {
         </div>
 
         <div className="p-6">
-          {activeTab === 'manual' && <ManualDataSection />}
+          {activeTab === 'manual' && <ManualDataSection onDataChange={fetchReminderStatus} />}
           {activeTab === 'articles' && <ArticleSection onDataChange={fetchReminderStatus} />}
           {activeTab === 'reminders' && <ReminderSection onSettingsChange={fetchReminderStatus} />}
           {activeTab === 'sync' && <SyncStatusPanel />}

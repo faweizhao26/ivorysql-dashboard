@@ -39,11 +39,12 @@ interface LineChartProps {
   title: string;
   data: ChartDataPoint[];
   dataKey: string;
+  seriesLabel?: string;
   color?: string;
   gradientId?: string;
 }
 
-export function TrendChart({ title, data, dataKey, color = '#6366F1', gradientId }: LineChartProps) {
+export function TrendChart({ title, data, dataKey, seriesLabel, color = '#6366F1', gradientId }: LineChartProps) {
   const id = gradientId || `gradient-${dataKey}`;
   const seriesColor = chartColor(color);
   return (
@@ -67,7 +68,7 @@ export function TrendChart({ title, data, dataKey, color = '#6366F1', gradientId
             <YAxis tick={{ fontSize: 12, fill: 'var(--chart-label)' }} />
             <Tooltip
               contentStyle={chartTooltipStyle}
-              formatter={(value) => [typeof value === 'number' ? value.toLocaleString() : value, dataKey]}
+              formatter={(value) => [typeof value === 'number' ? value.toLocaleString() : value, seriesLabel || dataKey]}
               labelFormatter={(label) => `日期: ${label}`}
             />
             <Area
@@ -134,10 +135,11 @@ interface BarChartProps {
   title: string;
   data: ChartDataPoint[];
   dataKey: string;
+  seriesLabel?: string;
   color?: string;
 }
 
-export function BarChartComponent({ title, data, dataKey, color = '#6366F1' }: BarChartProps) {
+export function BarChartComponent({ title, data, dataKey, seriesLabel, color = '#6366F1' }: BarChartProps) {
   return (
     <div className="card p-5">
       <h3 className="text-lg font-semibold text-primary mb-4">{title}</h3>
@@ -153,7 +155,7 @@ export function BarChartComponent({ title, data, dataKey, color = '#6366F1' }: B
             <YAxis tick={{ fontSize: 12, fill: 'var(--chart-label)' }} />
             <Tooltip
               contentStyle={chartTooltipStyle}
-              formatter={(value) => [typeof value === 'number' ? value.toLocaleString() : value, dataKey]}
+              formatter={(value) => [typeof value === 'number' ? value.toLocaleString() : value, seriesLabel || dataKey]}
               labelFormatter={(label) => `日期: ${label}`}
             />
             <Bar dataKey={dataKey} fill={chartColor(color)} radius={[4, 4, 0, 0]} />

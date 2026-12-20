@@ -6,6 +6,7 @@ import type { AccessLevel } from '@/lib/auth';
 import type { SyncPlatformStatus } from '@/lib/sync-runs';
 import { syncFreshness } from '@/lib/sync-freshness';
 import { contentUpdateMode } from '@/lib/content-overview';
+import { getPlatformLabel } from '@/lib/platform-labels';
 
 const retryRoutes: Record<string, string> = {
   github: '/api/github/sync',
@@ -17,19 +18,11 @@ const retryRoutes: Record<string, string> = {
   events: '/api/events/sync',
 };
 
-const platformNames: Record<string, string> = {
-  github: 'GitHub',
-  itpub: 'ITPUB',
-  csdn: 'CSDN',
-  cnblogs: '博客园',
-  modb: '墨天轮',
-  sf: '思否',
-  oschina: '开源中国',
-  ctoutiao: '51CTO',
-  toutiao: '头条号',
-  zhihu: '知乎',
-  events: '官网活动',
-};
+const STALE_RUNNING_MS = 30 * 60_000;
+
+function isStaleRunning(item: SyncPlatformStatus): boolean {
+  return item.status === 'running' && Date.now() - Date.parse(item.started_at) > STALE_RUNNING_MS;
+}
 
 export function canRetrySync(accessLevel: AccessLevel | null, platform: string): boolean {
   return accessLevel === 'admin' && Boolean(retryRoutes[platform]);
@@ -52,7 +45,7 @@ export default function SyncStatusPanel() {
   const { accessLevel } = useAuth();
   const [items, setItems] = useState<SyncPlatformStatus[]>([]);
   const [loading, setLoading] = useState(true);
-  const [retrying, setRetrying] = useState<string | null>(null);
+  const [retryingPlatforms, setRetryingPlatforms] = useState<Set<string>>(() => new Set());
   const [message, setMessage] = useState<string | null>(null);
 
   const loadStatus = useCallback(async () => {
@@ -68,21 +61,26 @@ export default function SyncStatusPanel() {
 
   async function retry(platform: string) {
     if (!canRetrySync(accessLevel, platform)) return;
-    setRetrying(platform);
+    setRetryingPlatforms(prev => new Set(prev).add(platform));
     setMessage(null);
+    const label = getPlatformLabel(platform);
     try {
       const response = await fetch(retryRoutes[platform], { method: 'POST' });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || result.success === false) {
-        throw new Error(result.error || `${platformNames[platform] || platform} 同步失败`);
+        throw new Error(result.error || `${label} 同步失败`);
       }
-      setMessage(`${platformNames[platform] || platform} 已完成同步`);
+      setMessage(`${label} 已完成同步`);
       await loadStatus();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '同步失败');
       await loadStatus().catch(() => undefined);
     } finally {
-      setRetrying(null);
+      setRetryingPlatforms(prev => {
+        const next = new Set(prev);
+        next.delete(platform);
+        return next;
+      });
     }
   }
 
@@ -116,16 +114,27 @@ export default function SyncStatusPanel() {
             <tbody>
               {items.map(item => {
                 const retryable = canRetrySync(accessLevel, item.platform);
+                const isRetrying = retryingPlatforms.has(item.platform);
                 const mode = contentUpdateMode(item.platform);
                 const automatic = mode === 'automatic';
                 const freshness = automatic ? syncFreshness(item.platform, item.last_success_at) : null;
+                const staleRunning = isStaleRunning(item);
                 const lastResult = item.status === 'success' ? '成功' : item.status === 'failed' ? '失败' : '未结束';
+                const statusLabel = !automatic
+                  ? (mode === 'manual' ? '手动更新' : '历史保留')
+                  : item.status === 'success'
+                    ? '成功'
+                    : item.status === 'failed'
+                      ? '失败'
+                      : staleRunning
+                        ? '上次未完成'
+                        : '进行中';
                 return (
                   <tr key={item.platform} className="border-t border-slate-700/70">
-                    <td className="px-4 py-3 font-medium text-slate-200">{platformNames[item.platform] || item.platform}</td>
+                    <td className="px-4 py-3 font-medium text-slate-200">{getPlatformLabel(item.platform)}</td>
                     <td className="px-4 py-3">
                       <span className={!automatic ? 'text-slate-500' : item.status === 'success' ? 'text-emerald-400' : item.status === 'failed' ? 'text-red-400' : 'text-amber-400'}>
-                        {!automatic ? mode === 'manual' ? '手动更新' : '历史保留' : item.status === 'success' ? '成功' : item.status === 'failed' ? '失败' : '进行中'}
+                        {statusLabel}
                       </span>
                     </td>
                     <td className="px-4 py-3 text-slate-400">{formatTime(item.finished_at || item.started_at)}</td>
@@ -141,11 +150,11 @@ export default function SyncStatusPanel() {
                       {retryable ? (
                         <button
                           type="button"
-                          disabled={retrying === item.platform}
+                          disabled={isRetrying}
                           onClick={() => retry(item.platform)}
                           className="text-indigo-400 hover:text-indigo-300 disabled:cursor-wait disabled:opacity-50"
                         >
-                          {retrying === item.platform ? '同步中...' : '重新同步'}
+                          {isRetrying ? '同步中...' : '重新同步'}
                         </button>
                       ) : <span className="text-slate-600">-</span>}
                     </td>

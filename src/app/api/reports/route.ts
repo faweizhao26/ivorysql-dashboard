@@ -29,6 +29,7 @@ export async function POST(request: Request) {
     const period = reportPeriod(body?.kind, body?.key, getBeijingDate());
     if (body.action === 'generate') return Response.json(await saveOperationsDraft(period), { headers });
     if (body.action !== 'finalize' || typeof body.revision !== 'string' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(body.revision)) throw new RangeError('请先保存草稿');
+    if (!period.closed) throw new RangeError('该统计周期尚未结束，暂不可定稿');
     const saved = await finalizeOperationsDraft(period, body.revision);
     return saved ? Response.json(saved, { headers }) : Response.json({ error: '草稿已变更或定稿，请重新加载后确认' }, { status: 409, headers });
   } catch (error) { return fail(error); }

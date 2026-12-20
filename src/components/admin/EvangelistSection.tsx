@@ -25,6 +25,7 @@ interface EvangelistParticipantDraft {
   title?: string | null;
   bio?: string | null;
   joined_date?: string | null;
+  program_year?: number;
 }
 
 interface EvangelistParticipant extends EvangelistParticipantDraft {
@@ -37,13 +38,24 @@ interface SavedEvangelistContribution extends EvangelistContributionRecord {
 }
 
 export default function EvangelistSection() {
+  const currentYear = Number(getBeijingDate().slice(0, 4));
+  const [programYear, setProgramYear] = useState<number>(currentYear);
+  const [availableYears, setAvailableYears] = useState<number[]>(() =>
+    Array.from(new Set([currentYear + 1, currentYear, 2026])).sort((a, b) => b - a)
+  );
   const [participants, setParticipants] = useState<EvangelistParticipant[]>([]);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importSourceYear, setImportSourceYear] = useState<number>(currentYear - 1 >= 2026 ? currentYear - 1 : 2026);
+  const [importCandidates, setImportCandidates] = useState<EvangelistParticipant[]>([]);
+  const [importSelectedIds, setImportSelectedIds] = useState<number[]>([]);
+  const [importing, setImporting] = useState(false);
   const [editingPerson, setEditingPerson] = useState<EvangelistParticipantDraft | null>(null);
   const [editingCont, setEditingCont] = useState<EvangelistContributionRecord | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [contributions, setContributions] = useState<SavedEvangelistContribution[]>([]);
   const [contributionParticipantId, setContributionParticipantId] = useState<number | null>(null);
   const [loadingContributions, setLoadingContributions] = useState(false);
+  const [contributionLoadError, setContributionLoadError] = useState('');
   const [savingPerson, setSavingPerson] = useState(false);
   const [savingContribution, setSavingContribution] = useState(false);
   const [drawerTab, setDrawerTab] = useState<'form' | 'history'>('form');
@@ -53,11 +65,28 @@ export default function EvangelistSection() {
   const personFormRef = useRef<HTMLDivElement>(null);
 
   function openPerson(person?: EvangelistParticipant) {
-    setEditingPerson(person ? { ...person, avatar_url: getEvangelistAvatar(person.id, person.avatar_url).url } : { name: '', title: '', bio: '', avatar_url: getAvailableEvangelistAvatar(participants) });
+    setEditingPerson(person
+      ? { ...person, avatar_url: getEvangelistAvatar(person.id, person.avatar_url).url }
+      : { name: '', title: '', bio: '', joined_date: getBeijingDate(), avatar_url: getAvailableEvangelistAvatar(participants), program_year: programYear });
     requestAnimationFrame(() => personFormRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
   }
 
-  useEffect(() => { fetchParticipants(); }, []);
+  useEffect(() => {
+    fetch('/api/evangelist?meta=years', { credentials: 'include', cache: 'no-store' })
+      .then(res => res.ok ? res.json() : null)
+      .then(data => {
+        if (Array.isArray(data?.years) && data.years.length > 0) setAvailableYears(data.years);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    clearContributionSelection();
+    setEditingPerson(null);
+    closeContributionDrawer();
+    setImportOpen(false);
+    void fetchParticipants(programYear);
+  }, [programYear]);
 
   const isContributionDrawerOpen = editingCont !== null;
   const activeParticipantName = participants.find(
@@ -66,7 +95,7 @@ export default function EvangelistSection() {
   const contributionBudget = editingCont ? getContributionBudget(contributions, editingCont) : null;
   const selectedRule = getEvangelistRule(editingCont?.type);
   const historicalPointsKept = editingCont ? isHistoricalScorePreserved(editingCont, contributions.find(row => row.id === editingCont.id)) : false;
-  const contributionHistoryReady = !loadingContributions && contributionParticipantId === editingCont?.participant_id;
+  const contributionHistoryReady = !loadingContributions && !contributionLoadError && contributionParticipantId === editingCont?.participant_id;
   const articleGroups = Array.from(new Map(contributions.filter(row => row.id !== editingCont?.id && getEvangelistRule(row.type)?.articlePath && getArticleKey(row)).map(row => [getArticleKey(row), row])).entries());
 
   function closeContributionDrawer() {
@@ -91,9 +120,52 @@ export default function EvangelistSection() {
     };
   }, [isContributionDrawerOpen]);
 
-  async function fetchParticipants() {
-    const res = await fetch('/api/evangelist', { credentials: 'include' });
+  async function fetchParticipants(targetYear = programYear) {
+    const res = await fetch(`/api/evangelist?year=${targetYear}`, { credentials: 'include', cache: 'no-store' });
     if (res.ok) setParticipants(await res.json());
+  }
+
+  async function openImportModal() {
+    const defaultFrom = availableYears.find(y => y < programYear) ?? (programYear - 1);
+    setImportSourceYear(defaultFrom);
+    setImportOpen(true);
+    await loadImportCandidates(defaultFrom);
+  }
+
+  async function loadImportCandidates(sourceYear: number) {
+    const res = await fetch(`/api/evangelist?year=${sourceYear}`, { credentials: 'include', cache: 'no-store' });
+    if (res.ok) {
+      const rows = (await res.json()) as EvangelistParticipant[];
+      setImportCandidates(rows);
+      const existingNames = new Set(participants.map(p => p.name.trim().toLowerCase()));
+      setImportSelectedIds(rows.filter(r => !existingNames.has(r.name.trim().toLowerCase())).map(r => r.id));
+    }
+  }
+
+  async function submitImportYear() {
+    if (importing || importSelectedIds.length === 0) return;
+    setImporting(true);
+    try {
+      const res = await fetch('/api/evangelist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          action: 'import_year',
+          from_year: importSourceYear,
+          to_year: programYear,
+          participant_ids: importSelectedIds,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || '导入失败');
+      setImportOpen(false);
+      await fetchParticipants(programYear);
+    } catch (error) {
+      alert('导入失败: ' + (error instanceof Error ? error.message : '请稍后重试'));
+    } finally {
+      setImporting(false);
+    }
   }
 
   async function fetchContributions(pid: number) {
@@ -101,15 +173,19 @@ export default function EvangelistSection() {
     setSelectedId(pid);
     setContributionParticipantId(pid);
     setContributions([]);
+    setContributionLoadError('');
     setLoadingContributions(true);
 
     try {
-      const res = await fetch('/api/evangelist?participant_id=' + pid, { credentials: 'include' });
-      if (res.ok) {
-        const data = await res.json();
-        if (requestId === contributionRequestRef.current) {
-          setContributions((data.contributions || []).map(mapLegacyContribution));
-        }
+      const res = await fetch('/api/evangelist?participant_id=' + pid, { credentials: 'include', cache: 'no-store' });
+      if (!res.ok) throw new Error('贡献记录加载失败');
+      const data = await res.json();
+      if (requestId === contributionRequestRef.current) {
+        setContributions((data.contributions || []).map(mapLegacyContribution));
+      }
+    } catch (error) {
+      if (requestId === contributionRequestRef.current) {
+        setContributionLoadError(error instanceof Error ? error.message : '贡献记录加载失败');
       }
     } finally {
       if (requestId === contributionRequestRef.current) {
@@ -240,26 +316,112 @@ export default function EvangelistSection() {
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900/50 rounded-xl p-4 border border-slate-700">
+        <div className="flex items-center gap-3">
+          <label className="text-sm font-medium text-slate-300" htmlFor="evangelist-admin-year">布道计划年度</label>
+          <select
+            id="evangelist-admin-year"
+            value={programYear}
+            onChange={e => setProgramYear(Number(e.target.value))}
+            className="px-3 py-1.5 bg-slate-800 border border-slate-600 rounded-lg text-slate-200 text-sm"
+          >
+            {availableYears.map(y => (
+              <option key={y} value={y}>{y} 年度</option>
+            ))}
+          </select>
+          <span className="text-xs text-slate-400">每年独立成员名单与积分（新年度从 0 开始）</span>
+        </div>
+        <button
+          type="button"
+          onClick={() => void openImportModal()}
+          className="px-3 py-1.5 text-sm border border-slate-600 text-slate-200 rounded-lg hover:bg-slate-800"
+        >
+          从往年导入成员
+        </button>
+      </div>
+
+      {importOpen && (
+        <div className="bg-slate-900/50 rounded-xl p-4 border border-indigo-500/40 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-semibold text-slate-100">从往年导入成员到 {programYear} 年度（积分从 0 开始）</h3>
+            <button type="button" onClick={() => setImportOpen(false)} className="text-xs text-slate-400 hover:text-slate-200">关闭</button>
+          </div>
+          <div className="flex items-center gap-3">
+            <label className="text-sm text-slate-300" htmlFor="evangelist-import-source">来源年度</label>
+            <select
+              id="evangelist-import-source"
+              value={importSourceYear}
+              onChange={e => {
+                const next = Number(e.target.value);
+                setImportSourceYear(next);
+                void loadImportCandidates(next);
+              }}
+              className="px-3 py-1.5 bg-slate-800 border border-slate-600 rounded-lg text-slate-200 text-sm"
+            >
+              {availableYears.filter(y => y !== programYear).map(y => (
+                <option key={y} value={y}>{y} 年度</option>
+              ))}
+            </select>
+          </div>
+          {importCandidates.length === 0 ? (
+            <p className="text-sm text-slate-500">{importSourceYear} 年度暂无成员可导入</p>
+          ) : (
+            <>
+              <div className="max-h-56 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+                {importCandidates.map(member => {
+                  const alreadyInTarget = participants.some(p => p.name.trim().toLowerCase() === member.name.trim().toLowerCase());
+                  const checked = importSelectedIds.includes(member.id);
+                  return (
+                    <label key={member.id} className={`flex items-center gap-2 rounded-lg border p-2 text-sm ${alreadyInTarget ? 'border-slate-700 opacity-50' : 'border-slate-700 bg-slate-800/50 cursor-pointer'}`}>
+                      <input
+                        type="checkbox"
+                        disabled={alreadyInTarget}
+                        checked={checked}
+                        onChange={e => setImportSelectedIds(prev => e.target.checked ? [...prev, member.id] : prev.filter(id => id !== member.id))}
+                      />
+                      <span className="truncate text-slate-200">{member.name}</span>
+                      {alreadyInTarget && <span className="ml-auto text-xs text-slate-500">已存在</span>}
+                    </label>
+                  );
+                })}
+              </div>
+              <div className="flex items-center justify-end gap-2">
+                <button type="button" onClick={() => setImportOpen(false)} className="px-3 py-1.5 text-sm text-slate-400">取消</button>
+                <button
+                  type="button"
+                  disabled={importing || importSelectedIds.length === 0}
+                  onClick={() => void submitImportYear()}
+                  className="px-4 py-1.5 bg-indigo-600 text-white rounded-lg text-sm hover:bg-indigo-500 disabled:opacity-50"
+                >
+                  {importing ? '导入中…' : `导入选中的 ${importSelectedIds.length} 人`}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
       {/* Person Form */}
       <div ref={personFormRef} className="scroll-mt-36 bg-slate-900/50 rounded-xl p-4 border border-slate-700">
         <div className="flex justify-between mb-2">
-          <h2 className="font-semibold text-slate-100">{editingPerson ? (editingPerson.id ? '编辑成员' : '新建成员') : '成员管理'}</h2>
+          <h2 className="font-semibold text-slate-100">{editingPerson ? (editingPerson.id ? '编辑成员' : `新建 ${programYear} 年度成员`) : `${programYear} 年度成员管理`}</h2>
           <div className="flex gap-2">
             {editingPerson && <button onClick={() => setEditingPerson(null)} className="text-sm text-slate-400 hover:bg-slate-700 px-3 py-1 rounded-lg">取消</button>}
             {!editingPerson && <button type="button" onClick={() => openPerson()} className="px-4 py-2 bg-amber-600 text-white rounded-lg text-sm hover:bg-amber-500">+ 新增成员</button>}
           </div>
         </div>
         {!editingPerson ? (
-          <p className="text-sm text-slate-500">点击「+ 新增成员」按钮开始添加</p>
+          <p className="text-sm text-slate-500">点击「+ 新增成员」按钮开始添加，或点击上方「从往年导入成员」快速初始化本年度名单</p>
         ) : (
         <form onSubmit={savePerson} className="space-y-2">
           <div className="flex items-center gap-3 pb-2">
             <EvangelistAvatar participantId={editingPerson.id || 0} name={editingPerson.name || '新成员'} avatarUrl={editingPerson.avatar_url} size="large" />
             <span className="text-sm text-slate-300">{editingPerson.name || '新成员'}</span>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <input required placeholder="姓名" value={editingPerson?.name || ''} onChange={e => setEditingPerson({...editingPerson, name: e.target.value})} className="px-3 py-2 bg-slate-800 border border-slate-600 rounded-lg text-slate-200 text-sm" />
             <input placeholder="头衔" value={editingPerson?.title || ''} onChange={e => setEditingPerson({...editingPerson, title: e.target.value})} className="px-3 py-2 bg-slate-800 border border-slate-600 rounded-lg text-slate-200 text-sm" />
+            <input type="date" aria-label="加入日期" title="加入日期" value={editingPerson?.joined_date || ''} onChange={e => setEditingPerson({...editingPerson, joined_date: e.target.value})} className="px-3 py-2 bg-slate-800 border border-slate-600 rounded-lg text-slate-200 text-sm" />
           </div>
           <input placeholder="简介" value={editingPerson?.bio || ''} onChange={e => setEditingPerson({...editingPerson, bio: e.target.value})} className="w-full px-3 py-2 bg-slate-800 border border-slate-600 rounded-lg text-slate-200 text-sm" />
           <EvangelistAvatarPicker value={editingPerson.avatar_url || ''} onChange={avatar_url => setEditingPerson({ ...editingPerson, avatar_url })} members={participants} participantId={editingPerson.id} />
@@ -373,7 +535,7 @@ export default function EvangelistSection() {
                 onClick={() => setDrawerTab('form')}
                 className={`rounded-md px-3 py-2 text-sm font-medium transition-colors ${drawerTab === 'form' ? 'bg-indigo-600 text-white' : 'text-slate-400'}`}
               >
-                新增贡献
+                {editingCont.id ? '编辑贡献' : '新增贡献'}
               </button>
               <button
                 type="button"
@@ -398,6 +560,11 @@ export default function EvangelistSection() {
                 <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
                   {loadingContributions ? (
                     <div className="py-10 text-center text-sm text-slate-500">正在加载该成员的贡献...</div>
+                  ) : contributionLoadError ? (
+                    <div role="alert" className="py-10 text-center text-sm text-red-400">
+                      {contributionLoadError}
+                      <button type="button" onClick={() => void fetchContributions(editingCont.participant_id)} className="ml-2 underline text-indigo-400">重试</button>
+                    </div>
                   ) : contributions.length === 0 ? (
                     <div className="py-10 text-center text-sm text-slate-500">该成员暂无贡献记录</div>
                   ) : contributions.map((contribution) => {
@@ -513,11 +680,11 @@ export default function EvangelistSection() {
                       <span>日期</span>
                       <input
                         type="date"
-                        required={!editingCont.id}
+                        required={!historicalPointsKept}
                         value={editingCont.date || ''}
                         onChange={e => {
                           const draft = { ...editingCont, date: e.target.value };
-                          setEditingCont(!draft.id ? { ...draft, points: getContributionBudget(contributions, draft).suggestedPoints } : draft);
+                          setEditingCont(!draft.id && selectedRule?.points != null ? { ...draft, points: getContributionBudget(contributions, draft).suggestedPoints } : draft);
                         }}
                         className="w-full rounded-lg border border-slate-600 bg-slate-800 px-3 py-2.5 text-slate-200"
                       />

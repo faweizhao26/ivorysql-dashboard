@@ -106,6 +106,7 @@ export default function HomePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [comparisonError, setComparisonError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const isSingleDay = dateRange.start === dateRange.end;
 
@@ -131,7 +132,7 @@ export default function HomePage() {
     }
     fetchData();
     return () => controller.abort();
-  }, [dateRange, comparison]);
+  }, [dateRange, comparison, reloadKey]);
 
   if (loading && !data) {
     return (
@@ -157,26 +158,39 @@ export default function HomePage() {
         visible.freshness.github,
         visible.freshness.contributors,
         ...Object.values(visible.freshness.social),
-        ...Object.values(visible.freshness.articles),
       ]
     : [];
-  const lastUpdated = getLatestUpdatedAt(freshnessSlices);
+  const dashboardUpdated = getLatestUpdatedAt(freshnessSlices);
+  const lastUpdated = [dashboardUpdated, contentOverview?.updated_at ?? null]
+    .filter((v): v is string => Boolean(v))
+    .sort()
+    .at(-1) ?? null;
 
   const currentPeriod = `${dateRange.start} ~ ${dateRange.end}`;
   let comparePeriod = '';
   if (comparison?.enabled && comparison.customRange) {
     comparePeriod = `${comparison.customRange.start} ~ ${comparison.customRange.end}`;
   }
+  const periodLabel = comparePeriod ? (comparison?.mode === 'year-over-year' ? 'vs 去年同期' : 'vs 上期') : undefined;
 
   const socialData = social.reduce((acc, item) => {
     acc[item.platform] = item;
     return acc;
-  }, {} as Record<string, { followers: number; views: number }>);
+  }, {} as Record<string, { followers: number; views: number; date?: string }>);
+
+  const canCompareSlice = (cur?: DataSlice<unknown>, prev?: DataSlice<unknown>) =>
+    Boolean(cur?.has_exact_data && prev?.has_exact_data && cur.data_date && prev.data_date && cur.data_date !== prev.data_date);
 
   const previousSocial = Object.fromEntries((previous?.social || []).map(item => [item.platform, item]));
-  const previousGitHub = previous?.github.latest;
-  const previousContributors = previous?.contributors.latest?.main_repo_code_contributors ?? previousGitHub?.contributors;
+  const canCompareGitHub = canCompareSlice(visible?.freshness?.github, previous?.freshness?.github);
+  const canCompareContributors = canCompareSlice(visible?.freshness?.contributors, previous?.freshness?.contributors);
+  const previousGitHub = canCompareGitHub ? previous?.github.latest : undefined;
+  const previousContributors = canCompareContributors
+    ? (previous?.contributors.latest?.main_repo_code_contributors ?? previous?.github.latest?.contributors)
+    : undefined;
   const currentContributors = contributors?.latest?.main_repo_code_contributors ?? latestGitHub?.contributors;
+  const comparableSocial = (key: string) =>
+    canCompareSlice(visible?.freshness?.social[key], previous?.freshness?.social[key]) ? previousSocial[key] : undefined;
 
   return (
     <div className="space-y-6">
@@ -194,7 +208,7 @@ export default function HomePage() {
               </span>
             )}
             <button
-              disabled={loading || Boolean(error) || !data || contentLoading || Boolean(contentError)}
+              disabled={loading || Boolean(error) || !data}
               onClick={() => exportDashboardData(visible, currentPeriod, contentOverview, dateRange)}
               className="px-3 sm:px-4 py-2 border border-slate-600 text-secondary rounded-lg hover:bg-[var(--hover-bg)] text-sm font-medium transition-colors"
             >
@@ -221,7 +235,14 @@ export default function HomePage() {
       </div>
 
       {loading && <p role="status" className="text-sm text-slate-400">正在更新数据…</p>}
-      {(error || comparisonError) && <p role="alert" className="text-sm text-amber-400">{error || comparisonError}</p>}
+      {(error || comparisonError) && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-amber-400">
+          <span>{error || comparisonError}</span>
+          <button type="button" onClick={() => setReloadKey(k => k + 1)} className="inline-flex items-center gap-1 text-secondary hover:text-primary">
+            <RefreshCw size={14} aria-hidden="true" />重试
+          </button>
+        </div>
+      )}
 
       {isSingleDay && visible?.freshness && (
         <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500">
@@ -235,11 +256,11 @@ export default function HomePage() {
       <div>
         <h2 className="text-lg font-semibold text-primary mb-4">核心指标</h2>
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
-          <div className="animate-fade-in stagger-1"><ComparisonStatCard title="GitHub Stars" current={latestGitHub?.stars ?? '-'} previous={previousGitHub?.stars} change={metricChange(latestGitHub?.stars, previousGitHub?.stars)} icon={<Star size={18} aria-hidden="true" />} /></div>
-          <div className="animate-fade-in stagger-2"><ComparisonStatCard title="GitHub Forks" current={latestGitHub?.forks ?? '-'} previous={previousGitHub?.forks} change={metricChange(latestGitHub?.forks, previousGitHub?.forks)} icon={<GitFork size={18} aria-hidden="true" />} /></div>
-          <div className="animate-fade-in stagger-3"><ComparisonStatCard title="公众号关注" current={socialData.wechat?.followers ?? '-'} previous={previousSocial.wechat?.followers} change={metricChange(socialData.wechat?.followers, previousSocial.wechat?.followers)} icon={<MessageCircle size={18} aria-hidden="true" />} /></div>
-          <div className="animate-fade-in stagger-4"><ComparisonStatCard title="Twitter 粉丝" current={socialData.twitter?.followers ?? '-'} previous={previousSocial.twitter?.followers} change={metricChange(socialData.twitter?.followers, previousSocial.twitter?.followers)} icon={<AtSign size={18} aria-hidden="true" />} /></div>
-          <div className="animate-fade-in stagger-5"><ComparisonStatCard title="贡献者数" current={currentContributors ?? '-'} previous={previousContributors} change={metricChange(currentContributors, previousContributors)} icon={<Users size={18} aria-hidden="true" />} /></div>
+          <div className="animate-fade-in stagger-1"><ComparisonStatCard title="GitHub Stars" current={latestGitHub?.stars ?? '-'} previous={previousGitHub?.stars} change={metricChange(latestGitHub?.stars, previousGitHub?.stars)} periodLabel={periodLabel} icon={<Star size={18} aria-hidden="true" />} /></div>
+          <div className="animate-fade-in stagger-2"><ComparisonStatCard title="GitHub Forks" current={latestGitHub?.forks ?? '-'} previous={previousGitHub?.forks} change={metricChange(latestGitHub?.forks, previousGitHub?.forks)} periodLabel={periodLabel} icon={<GitFork size={18} aria-hidden="true" />} /></div>
+          <div className="animate-fade-in stagger-3"><ComparisonStatCard title="公众号关注" current={socialData.wechat?.followers ?? '-'} previous={comparableSocial('wechat')?.followers} change={metricChange(socialData.wechat?.followers, comparableSocial('wechat')?.followers)} periodLabel={periodLabel} icon={<MessageCircle size={18} aria-hidden="true" />} /></div>
+          <div className="animate-fade-in stagger-4"><ComparisonStatCard title="Twitter 粉丝" current={socialData.twitter?.followers ?? '-'} previous={comparableSocial('twitter')?.followers} change={metricChange(socialData.twitter?.followers, comparableSocial('twitter')?.followers)} periodLabel={periodLabel} icon={<AtSign size={18} aria-hidden="true" />} /></div>
+          <div className="animate-fade-in stagger-5"><ComparisonStatCard title="贡献者数" current={currentContributors ?? '-'} previous={previousContributors} change={metricChange(currentContributors, previousContributors)} periodLabel={periodLabel} icon={<Users size={18} aria-hidden="true" />} /></div>
         </div>
       </div>
 
@@ -249,14 +270,16 @@ export default function HomePage() {
             title={`Stars 趋势 (${currentPeriod})`}
             data={githubHistory.map(h => ({ date: h.date, stars: h.stars, forks: h.forks }))}
             dataKey="stars"
+            seriesLabel="Stars"
             color="#6366F1"
           />
         )}
         {contributorHistory.length > 0 && (
           <TrendChart
-            title={`贡献者增长趋势 (${currentPeriod})`}
+            title={`2026 累计新增贡献者趋势 (${currentPeriod})`}
             data={contributorHistory.map(h => ({ date: h.date, cumulative: h.cumulative_2026 }))}
             dataKey="cumulative"
+            seriesLabel="2026 累计新增"
             color="#A855F7"
           />
         )}
@@ -272,8 +295,8 @@ export default function HomePage() {
                 platform={key}
                 followers={socialData[key]?.followers}
                 views={socialData[key]?.views}
-                change={metricChange(socialData[key]?.followers, previousSocial[key]?.followers)}
-                changePeriod={comparePeriod ? comparison?.mode === 'year-over-year' ? 'vs 去年同期' : 'vs 上期' : undefined}
+                change={metricChange(socialData[key]?.followers, comparableSocial(key)?.followers)}
+                changePeriod={periodLabel}
               />
               <p className="px-1 text-xs text-slate-500">{formatFreshnessLabel(visible?.freshness?.social[key])}</p>
               {!loading && comparison?.enabled && <p className="px-1 text-xs text-slate-500">对比期：{formatFreshnessLabel(previous?.freshness?.social[key])}</p>}
@@ -312,7 +335,7 @@ function exportDashboardData(data: DashboardData | null, period: string, content
   }
 
   data.social.forEach(s => {
-    rows.push({ 指标: '社交媒体', 平台: s.platform, 粉丝: s.followers, 阅读: s.views, 时间段: period });
+    rows.push({ 指标: '社交媒体', 平台: s.platform, 数据日期: (s as { date?: string }).date || '', 粉丝: s.followers, 阅读: s.views, 时间段: period });
   });
 
   rows.push(...contentOverviewExportRows(contentOverview?.platforms || [], dateRange));

@@ -3,7 +3,9 @@
 import { useEffect, useState } from 'react';
 import { BarChart3, CheckCircle2, CircleDot, Clock, Eye, FileText, GitFork, GitMerge, GitPullRequest, PenLine, RefreshCw, Rocket, Sparkles, Sprout, Star, Users } from 'lucide-react';
 import { getBeijingDate } from '@/lib/date';
-import { StatCard, calculateChange } from '@/components/StatCard';
+import { StatCard } from '@/components/StatCard';
+import { metricChange } from '@/lib/metric-periods';
+import { useAuth } from '@/app/auth-provider';
 import { TimeRangeSelector, DateRange } from '@/components/TimeRangeSelector';
 import { TrendChart } from '@/components/Charts';
 import { ActivityTimeline } from '@/components/Timeline';
@@ -108,6 +110,8 @@ interface GitHubPageData {
 }
 
 export default function GitHubPage() {
+  const { accessLevel } = useAuth();
+  const isAdmin = accessLevel === 'admin';
   const [dateRange, setDateRange] = useState<DateRange>(() => {
     const today = getBeijingDate();
     return {
@@ -224,7 +228,7 @@ export default function GitHubPage() {
   const annualPrs = monthlyActivity.reduce((sum, month) => sum + month.pr_count, 0);
   const annualMergedPrs = monthlyActivity.reduce((sum, month) => sum + month.merged_pr_count, 0);
   const annualUnmergedPrs = monthlyActivity.reduce((sum, month) => sum + month.unmerged_pr_count, 0);
-  const prevGitHub = githubHistory.length > 1 ? githubHistory[githubHistory.length - 2] : null;
+  const prevGitHub = githubHistory.length > 1 ? githubHistory[0] : null;
 
   const currentPeriod = `${dateRange.start} ~ ${dateRange.end}`;
   const displayDate = isSingleDay ? dateRange.start : currentPeriod;
@@ -249,13 +253,15 @@ export default function GitHubPage() {
           >
             导出 CSV
           </button>
-          <button
-            onClick={handleSync}
-            disabled={syncing}
-            className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-500 text-sm font-medium disabled:opacity-50 transition-colors"
-          >
-            {syncing ? '同步中...' : '刷新'}
-          </button>
+          {isAdmin && (
+            <button
+              onClick={handleSync}
+              disabled={syncing}
+              className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-500 text-sm font-medium disabled:opacity-50 transition-colors"
+            >
+              {syncing ? '同步中...' : '同步数据'}
+            </button>
+          )}
         </div>
       </div>
 
@@ -287,14 +293,16 @@ export default function GitHubPage() {
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
           <StatCard
             title="Stars"
-            value={latestGitHub?.stars || 0}
-            change={prevGitHub ? calculateChange(latestGitHub?.stars || 0, prevGitHub.stars) : undefined}
+            value={latestGitHub?.stars ?? '-'}
+            change={prevGitHub ? metricChange(latestGitHub?.stars, prevGitHub.stars) : undefined}
+            changeLabel={prevGitHub ? `较 ${prevGitHub.date}` : undefined}
             icon={<Star size={18} aria-hidden="true" />}
           />
           <StatCard
             title="Forks"
-            value={latestGitHub?.forks || 0}
-            change={prevGitHub ? calculateChange(latestGitHub?.forks || 0, prevGitHub.forks) : undefined}
+            value={latestGitHub?.forks ?? '-'}
+            change={prevGitHub ? metricChange(latestGitHub?.forks, prevGitHub.forks) : undefined}
+            changeLabel={prevGitHub ? `较 ${prevGitHub.date}` : undefined}
             icon={<GitFork size={18} aria-hidden="true" />}
           />
           <StatCard

@@ -53,7 +53,8 @@ async function translateToChinese(text: string): Promise<string> {
     const res = await fetch(url, {
       headers: {
         'User-Agent': 'IvorySQL-Dashboard'
-      }
+      },
+      signal: AbortSignal.timeout(8_000),
     });
 
     if (!res.ok) {
@@ -61,6 +62,9 @@ async function translateToChinese(text: string): Promise<string> {
     }
 
     const data = await res.json();
+    if (data.responseStatus !== 200) {
+      return text;
+    }
     let translated = data.responseData?.translatedText || text;
     
     if (translated && translated.length > 0) {
@@ -113,7 +117,7 @@ export async function POST() {
       summaryPromises.push(
         translateToChinese(combinedText).then(async summary => {
           await saveCommunityEvent({
-            date: issue.created_at.split('T')[0],
+            date: getBeijingDate(new Date(issue.created_at)),
             source: 'github',
             title: issue.title,
             description: summary,
@@ -132,7 +136,7 @@ export async function POST() {
       summaryPromises.push(
         translateToChinese(combinedText).then(async summary => {
           await saveCommunityEvent({
-            date: pr.created_at.split('T')[0],
+            date: getBeijingDate(new Date(pr.created_at)),
             source: 'github',
             title: pr.title,
             description: summary,
@@ -145,7 +149,11 @@ export async function POST() {
 
       await Promise.all(summaryPromises);
 
-      await recordDownloadSnapshot(getBeijingDate());
+      try {
+        await recordDownloadSnapshot(getBeijingDate());
+      } catch (downloadErr) {
+        console.warn('Download snapshot skipped during GitHub sync:', downloadErr);
+      }
 
       const count = summaryPromises.length + 2;
       return { value: result, recordsSeen: count, recordsWritten: count };
@@ -166,7 +174,11 @@ export async function GET() {
       const today = getBeijingDate();
       const result = await syncGitHubData();
       if (!result.success) throw new Error(result.error || 'GitHub sync failed');
-      await recordDownloadSnapshot(today);
+      try {
+        await recordDownloadSnapshot(today);
+      } catch (downloadErr) {
+        console.warn('Download snapshot skipped during GitHub cron sync:', downloadErr);
+      }
       return { value: result, recordsSeen: 2, recordsWritten: 2 };
     });
     return NextResponse.json({

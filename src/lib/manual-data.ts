@@ -19,7 +19,6 @@ export const platforms = {
     { value: 'ctoutiao', label: '51CTO' },
     { value: 'itpub', label: 'ITPUB' },
     { value: 'toutiao', label: '头条号' },
-    { value: 'ifclub', label: 'IFCLUB' },
     { value: 'zhihu', label: '知乎' },
     { value: 'cnblogs', label: '博客园' },
     { value: 'wechat', label: '公众号' },

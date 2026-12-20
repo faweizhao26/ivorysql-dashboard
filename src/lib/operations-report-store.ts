@@ -25,8 +25,8 @@ export async function generateOperationsReport(period: ReportPeriod) {
       SELECT cutoff, 'github' AS source, '' AS platform, g.date, g.stars AS first, g.forks AS second
         FROM bounds CROSS JOIN LATERAL (SELECT date, stars, forks FROM github_stats WHERE date <= cutoff ORDER BY date DESC LIMIT 1) g
       UNION ALL
-      SELECT cutoff, 'social', s.platform, s.date, s.followers, NULL
-        FROM bounds CROSS JOIN LATERAL (SELECT DISTINCT ON (platform) platform, date, followers FROM social_stats WHERE date <= cutoff ORDER BY platform, date DESC) s
+      SELECT cutoff, 'social', s.platform, s.date, COALESCE(NULLIF(s.followers, 0), s.subscribers, 0) AS followers, NULL
+        FROM bounds CROSS JOIN LATERAL (SELECT DISTINCT ON (platform) platform, date, followers, subscribers FROM social_stats WHERE date <= cutoff ORDER BY platform, date DESC) s
       UNION ALL
       SELECT cutoff, 'downloads', '', d.date, d.github_total, d.docker_total
         FROM bounds CROSS JOIN LATERAL (SELECT date, github_total, docker_total FROM download_stats WHERE date <= cutoff ORDER BY date DESC LIMIT 1) d
@@ -38,7 +38,7 @@ export async function generateOperationsReport(period: ReportPeriod) {
       };
       return { label, start: read(boundary), end: read(period.end) };
     };
-    const socialLabels: Record<string, string> = { wechat: '公众号', twitter: 'X', linkedin: 'LinkedIn', youtube: 'YouTube', bilibili: 'B 站' };
+    const socialLabels: Record<string, string> = { wechat: '公众号', shipinhao: '视频号', twitter: 'Twitter', linkedin: 'LinkedIn', youtube: 'YouTube', bilibili: 'B 站' };
     const social = [...new Set<string>(snapshots.filter(r => r.source === 'social').map(r => r.platform))];
     const counters = [counter('Stars','github','first'), counter('Forks','github','second'),
       ...social.map(p => counter((socialLabels[p] ?? p) + ' 粉丝','social','first',p)),

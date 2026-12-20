@@ -35,7 +35,8 @@ export function buildOperationsReport(period: ReportPeriod, data: ReportSources,
   const released = data.articles.filter(a => within(a.date));
   const classified = publicationDetails(data.articles, data.contributions, data.members);
   const articleDetails = classified.filter(a => within(a.date));
-  const focusTags = ['技术文章','HOW 2026 演讲整理','布道者投稿'];
+  const reportYear = start.slice(0, 4);
+  const focusTags = ['技术文章', `HOW ${reportYear} 演讲整理`, '布道者投稿'];
   const articleFocus = (range: ReportRange) => focusTags.map(label => ({
     label, count:classified.filter(a => inRange(a.date,range) && a.tags.includes(label)).length,
   }));
@@ -151,7 +152,7 @@ export function buildOperationsReport(period: ReportPeriod, data: ReportSources,
       focus: articleFocus(range),
       advocates: new Set(local.map(c => c.participant_id)).size, actions: local.length,
       qualified: [...milestones.values()].filter(date => inRange(date, range)).length,
-      github: github && github.date >= range.end ? githubIn(range) : null,
+      github: github && (github.date >= range.end || (!period.closed && range.start === period.start && range.end === period.end && github.date >= range.start)) ? githubIn(range) : null,
     };
   };
   const analysis = analyzeOperations(period, {
@@ -162,7 +163,7 @@ export function buildOperationsReport(period: ReportPeriod, data: ReportSources,
     active: active.size, actions, qualified: qualified.length, unknownDates: undated,
     completed: held.length, archived: archive.length,
     withMaterials: held.filter(e => materials.get(e.id)?.some(m => link(m.title,m.url).length)).length,
-    withReach: held.filter(e => e.detail.coverage || (e.participants ?? 0) > 0).length,
+    withReach: held.filter(e => e.detail.coverage || (e.participants ?? 0) > 0 || (e.online_viewers ?? 0) > 0).length,
     upcoming: upcoming.length,
     unassigned: activities.filter(e => ['intent','preparing','confirmed'].includes(e.detail.status) && !e.event_date && !e.detail.month).length,
     incompleteCounters: data.counters.filter(c => c.start?.value == null || c.end?.value == null || c.start.date !== shiftDate(start,-1) || c.end.date !== end).map(c => c.label),

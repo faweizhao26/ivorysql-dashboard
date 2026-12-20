@@ -320,8 +320,11 @@ async function initializeDb() {
         title TEXT,
         bio TEXT,
         joined_date TEXT,
+        program_year INTEGER NOT NULL DEFAULT 2026,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
+      ALTER TABLE evangelist_participants ADD COLUMN IF NOT EXISTS program_year INTEGER NOT NULL DEFAULT 2026;
+      CREATE INDEX IF NOT EXISTS idx_evangelist_participants_year ON evangelist_participants(program_year);
 
       CREATE TABLE IF NOT EXISTS evangelist_contributions (
         id SERIAL PRIMARY KEY,

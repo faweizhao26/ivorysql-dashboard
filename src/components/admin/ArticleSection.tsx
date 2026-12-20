@@ -81,7 +81,7 @@ export default function ArticleSection({ onDataChange }: { onDataChange: () => v
             content_source: contentSource || null
           })
         });
-        if (!res.ok) throw new Error((await res.json()).error || '文章更新失败，请重试');
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || '文章更新失败，请重试');
         setMessage({ type: 'success', text: '文章更新成功！' });
       } else {
         const res = await fetch('/api/articles', {
@@ -100,7 +100,7 @@ export default function ArticleSection({ onDataChange }: { onDataChange: () => v
             content_source: contentSource || null
           })
         });
-        if (!res.ok) throw new Error((await res.json()).error || '文章保存失败，请重试');
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || '文章保存失败，请重试');
         setMessage({ type: 'success', text: '文章数据保存成功！' });
       }
 
@@ -150,7 +150,10 @@ export default function ArticleSection({ onDataChange }: { onDataChange: () => v
     
     try {
       const res = await fetch(`/api/articles?id=${id}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error((await res.json()).error || '文章删除失败，请重试');
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || '文章删除失败，请重试');
+      if (editingArticle?.id === id) {
+        resetForm();
+      }
       fetchArticles();
       onDataChange();
     } catch (err) {
@@ -159,7 +162,8 @@ export default function ArticleSection({ onDataChange }: { onDataChange: () => v
   }
 
   const totalPages = Math.ceil(articles.length / ARTICLES_PER_PAGE);
-  const displayedArticles = articles.slice((page - 1) * ARTICLES_PER_PAGE, page * ARTICLES_PER_PAGE);
+  const currentPage = Math.min(page, Math.max(1, totalPages));
+  const displayedArticles = articles.slice((currentPage - 1) * ARTICLES_PER_PAGE, currentPage * ARTICLES_PER_PAGE);
   const platformLabel = articlePlatforms.find(p => p.value === platform)?.label || platform;
 
   return (
@@ -378,18 +382,18 @@ export default function ArticleSection({ onDataChange }: { onDataChange: () => v
             {totalPages > 1 && (
               <div className="flex justify-center items-center gap-2 mt-4">
                 <button
-                  onClick={() => setPage(p => Math.max(1, p - 1))}
-                  disabled={page === 1}
+                  onClick={() => setPage(Math.max(1, currentPage - 1))}
+                  disabled={currentPage <= 1}
                   className="px-3 py-1 text-sm bg-slate-800 border border-slate-600 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed hover:bg-slate-700/30"
                 >
                   上一页
                 </button>
                 <span className="text-sm text-slate-400">
-                  第 {page} / {totalPages} 页
+                  第 {currentPage} / {totalPages} 页
                 </span>
                 <button
-                  onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-                  disabled={page === totalPages}
+                  onClick={() => setPage(Math.min(totalPages, currentPage + 1))}
+                  disabled={currentPage >= totalPages}
                   className="px-3 py-1 text-sm bg-slate-800 border border-slate-600 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed hover:bg-slate-700/30"
                 >
                   下一页

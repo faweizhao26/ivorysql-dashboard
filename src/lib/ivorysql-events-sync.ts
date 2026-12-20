@@ -110,7 +110,8 @@ export async function persistOfficialEvent(event: OfficialEvent, materials: Offi
         url = CASE WHEN url IS NULL OR url ~ $2 THEN $1 ELSE url END,
         event_name = $3, event_date = CASE WHEN collected_data::jsonb ? 'workspace' THEN event_date ELSE $4 END, event_type = $5,
         location = COALESCE(NULLIF(location, ''), $6),
-        description = COALESCE(NULLIF(description, ''), $7)
+        description = COALESCE(NULLIF(description, ''), $7),
+        updated_at = CURRENT_TIMESTAMP
         WHERE id = $8 AND (source_url IS DISTINCT FROM $1 OR event_name IS DISTINCT FROM $3
           OR event_date IS DISTINCT FROM $4 OR event_type IS DISTINCT FROM $5 OR url IS NULL
           OR url ~ '^https?://(www\\.)?ivorysql\\.org/zh-cn/events/')`,

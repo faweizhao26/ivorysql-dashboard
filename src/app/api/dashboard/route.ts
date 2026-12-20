@@ -137,35 +137,37 @@ export async function GET(request: Request) {
       githubData = {
         latest: githubLatest,
         history: githubHistory,
-        isArchive: false
+        isArchive: githubHistory.length === 0 && Boolean(githubLatest),
       };
       contributorData = {
         latest: contributorLatest,
         history: contributorHistory,
-        isArchive: false
+        isArchive: contributorHistory.length === 0 && Boolean(contributorLatest),
       };
-      socialData = socialStats;
-      articleData = articleStats;
       events = eventsData;
       const [socialLatest, articleLatest] = await Promise.all([
         getLatestSocialStats(endDate),
         getLatestArticleStats(endDate),
       ]);
+      const socialFreshness = createPlatformFreshness(
+        Array.from(new Set(socialLatest.map(row => row.platform))),
+        undefined,
+        socialStats,
+        socialLatest,
+      );
+      const articleFreshness = createPlatformFreshness(
+        Array.from(new Set(articleLatest.map(row => row.platform))),
+        undefined,
+        articleStats,
+        articleLatest,
+      );
+      socialData = Object.values(socialFreshness).flatMap(slice => slice.data ? [slice.data] : []);
+      articleData = Object.values(articleFreshness).flatMap(slice => slice.data ? [slice.data] : []);
       freshness = {
         github: createDataSlice(undefined, githubHistory.at(-1) || null, githubLatest),
         contributors: createDataSlice(undefined, contributorHistory.at(-1) || null, contributorLatest),
-        social: createPlatformFreshness(
-          Array.from(new Set(socialLatest.map(row => row.platform))),
-          undefined,
-          socialStats,
-          socialLatest,
-        ),
-        articles: createPlatformFreshness(
-          Array.from(new Set(articleLatest.map(row => row.platform))),
-          undefined,
-          articleStats,
-          articleLatest,
-        ),
+        social: socialFreshness,
+        articles: articleFreshness,
       };
     }
 

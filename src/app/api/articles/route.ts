@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getBeijingDate, shiftDate } from '@/lib/date';
 import { 
-  getArticleDetailsByPlatform, 
+  getAllArticleDetailsByPlatform,
   getArticleDetailsByDateRange,
   getArticleDetailsForDate,
   getLatestArticleDetails,
@@ -55,7 +55,7 @@ export async function GET(request: Request) {
   try {
     if (platform) {
       if (fetchAll) {
-        const data = await getArticleDetailsByPlatform(platform, 365);
+        const data = await getAllArticleDetailsByPlatform(platform);
         return NextResponse.json({ 
           platform, 
           data,
@@ -73,8 +73,8 @@ export async function GET(request: Request) {
           archiveDate: startDate
         });
       }
-      const data = await getArticleDetailsByPlatform(platform, 365);
-      const filtered = data.filter((d) => d.date >= startDate && d.date <= endDate);
+      const data = await getArticleDetailsByDateRange(startDate, endDate);
+      const filtered = data.filter((d) => d.platform === platform && d.date >= startDate && d.date <= endDate);
       return NextResponse.json({ platform, data: filtered });
     }
 

@@ -29,7 +29,7 @@ export default function ReportsPage() {
     const controller = new AbortController();
     fetch('/api/reports?' + new URLSearchParams({ kind, key }), { cache: 'no-store', signal: controller.signal })
       .then(async r => {
-        const body = await r.json();
+        const body = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(body.error || '报告加载失败');
         if (!controller.signal.aborted) setResponse(body);
       })
@@ -50,8 +50,8 @@ export default function ReportsPage() {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ kind, key, action, revision: report?.revision }),
     });
-    const saved = await r.json();
-    if (!r.ok) throw new Error(saved.error);
+    const saved = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(saved.error || '操作未完成，请重试');
     setResponse(saved);
     setNotice(action === 'finalize' ? '已定稿' : saved.finalized_at ? '这份报告已定稿' : '草稿已保存');
   }
@@ -64,7 +64,13 @@ export default function ReportsPage() {
     </nav>
     <div className="event-toolbar">
       <div className="event-inline">
-        <select aria-label="报告年份" value={year} disabled={busy} onChange={e => { reset(); setYear(Number(e.target.value)); }}>
+        <select aria-label="报告年份" value={year} disabled={busy} onChange={e => {
+          const nextYear = Number(e.target.value);
+          const nextLimit = nextYear < currentYear ? (kind === 'month' ? 12 : 4) : (kind === 'month' ? currentMonth : Math.ceil(currentMonth / 3));
+          reset();
+          setYear(nextYear);
+          setIndex(prev => Math.min(prev, nextLimit));
+        }}>
           {Array.from({ length: Math.max(1,currentYear - 2021) }, (_, i) => currentYear - i).map(y => <option key={y} value={y}>{y} 年</option>)}
         </select>
         {kind !== 'year' && <select aria-label={kind === 'month' ? '报告月份' : '报告季度'} value={part} disabled={busy} onChange={e => { reset(); setIndex(Number(e.target.value)); }}>
@@ -75,7 +81,7 @@ export default function ReportsPage() {
         {!report.finalized_at && <button className="event-button" disabled={busy} onClick={() => void run(() => save('generate'))}>
           {report.revision ? <RefreshCw size={16} /> : <Save size={16} />}{report.revision ? '重新生成草稿' : '保存草稿'}
         </button>}
-        {report.revision && !report.finalized_at && <button className="event-button event-primary" disabled={busy}
+        {report.revision && !report.finalized_at && report.document.period.closed && <button className="event-button event-primary" disabled={busy}
           onClick={() => { if (confirm('定稿后将保留当前报告及数据，不随看板更新。确定定稿？')) void run(() => save('finalize')); }}><FileCheck size={16} />定稿</button>}
         <button className="event-button" disabled={busy} onClick={() => void run(async () => {
           await navigator.clipboard.writeText(reportText(report.document)); setNotice('正文已复制');

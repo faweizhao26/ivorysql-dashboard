@@ -6,7 +6,11 @@ import { CONTENT_PLATFORMS } from '@/lib/content-overview';
 import type { PublicationRecord } from '@/lib/publication';
 
 const pageSize = 15;
-const platformNames = new Map<string, string>(CONTENT_PLATFORMS.map(p => [p.key, p.name]));
+const platformNames = new Map<string, string>([
+  ...CONTENT_PLATFORMS.map(p => [p.key, p.name] as const),
+  ['ifclub', 'IFCLUB'],
+  ['juejin', '掘金'],
+]);
 const platformName = (platform: string) => platformNames.get(platform) ?? platform;
 
 function articleLink(value: string | null) {

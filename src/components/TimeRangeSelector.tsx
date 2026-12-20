@@ -94,6 +94,12 @@ export function TimeRangeSelector({ onRangeChange, allowComparison = true }: Tim
     setPreset(newPreset);
     
     if (newPreset === 'custom') {
+      if (validCustomRange) {
+        const comparison = comparisonEnabled
+          ? { enabled: true, mode: comparisonMode, customRange: getComparisonRange(validCustomRange, comparisonMode) ?? undefined }
+          : undefined;
+        onRangeChange({ ...validCustomRange, comparison });
+      }
       return;
     }
     
@@ -120,11 +126,14 @@ export function TimeRangeSelector({ onRangeChange, allowComparison = true }: Tim
     const newEnabled = !comparisonEnabled;
     if (newEnabled && preset === 'custom' && !validCustomRange) return;
     setComparisonEnabled(newEnabled);
-    if (preset === 'custom' && !validCustomRange) return;
     
     const range = preset === 'custom' 
-      ? validCustomRange! 
+      ? (validCustomRange ?? getDateRange('today'))
       : getDateRange(preset);
+    if (preset === 'custom' && !validCustomRange) {
+      onRangeChange({ ...range, comparison: undefined });
+      return;
+    }
     
     const comparison = newEnabled 
       ? { enabled: true, mode: comparisonMode, customRange: getComparisonRange(range, comparisonMode) ?? undefined }

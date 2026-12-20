@@ -20,7 +20,8 @@ export function useContentOverview(range?: ArticleDateRange) {
     const controller = new AbortController();
     controllerRef.current = controller;
     setRequestedKey(key);
-    if (activeKey.current !== key) setOverview(null);
+    const isRangeChange = activeKey.current !== key;
+    if (isRangeChange) setOverview(null);
     activeKey.current = key;
     setLoading(true);
     setError('');
@@ -29,7 +30,7 @@ export function useContentOverview(range?: ArticleDateRange) {
       if (!controller.signal.aborted) setOverview(result);
     } catch (err) {
       if (!controller.signal.aborted) {
-        setOverview(null);
+        if (isRangeChange) setOverview(null);
         setError(err instanceof Error ? err.message : '平台汇总加载失败，请重试');
       }
     } finally {

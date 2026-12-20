@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { platforms } from '@/lib/manual-data';
+import { isReminderEligible } from '@/lib/data-safeguards';
+import { getPlatformLabel } from '@/lib/platform-labels';
 import { articlePlatforms } from './constants';
 
 interface ReminderSetting {
@@ -16,7 +18,7 @@ interface ReminderSetting {
 export default function ReminderSection({ onSettingsChange }: { onSettingsChange: () => void }) {
   const [settings, setSettings] = useState<ReminderSetting[]>([]);
   const [platform, setPlatform] = useState('wechat');
-  const [updateFrequency, setUpdateFrequency] = useState(7);
+  const [updateFrequency, setUpdateFrequency] = useState('7');
   const [reminderEnabled, setReminderEnabled] = useState(true);
   const [webhookUrl, setWebhookUrl] = useState('');
   const [loading, setLoading] = useState(false);
@@ -43,31 +45,41 @@ export default function ReminderSection({ onSettingsChange }: { onSettingsChange
     setLoading(true);
     setMessage(null);
 
+    const freq = Number.parseInt(updateFrequency, 10);
+    if (!Number.isInteger(freq) || freq < 1 || freq > 365) {
+      setMessage({ type: 'error', text: '更新频率必须为 1–365 之间的整数' });
+      setLoading(false);
+      return;
+    }
+
     try {
       const res = await fetch('/api/reminders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           platform,
-          update_frequency_days: updateFrequency,
+          update_frequency_days: freq,
           reminder_enabled: reminderEnabled,
           webhook_url: webhookUrl
         })
       });
 
-      if (!res.ok) throw new Error('Failed to save');
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || '保存失败，请重试');
+      }
       setMessage({ type: 'success', text: '设置保存成功！' });
       fetchSettings();
       onSettingsChange();
-    } catch {
-      setMessage({ type: 'error', text: '保存失败，请重试' });
+    } catch (err) {
+      setMessage({ type: 'error', text: err instanceof Error ? err.message : '保存失败，请重试' });
     } finally {
       setLoading(false);
     }
   }
 
   async function sendReminder(targetPlatform: string) {
-    if (!confirm(`确定向 ${targetPlatform} 发送提醒吗？`)) return;
+    if (!confirm(`确定向 ${getPlatformLabel(targetPlatform)} 发送提醒吗？`)) return;
 
     try {
       const res = await fetch('/api/reminders', {
@@ -79,20 +91,21 @@ export default function ReminderSection({ onSettingsChange }: { onSettingsChange
         })
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        alert('提醒发送成功！');
+        setMessage({ type: 'success', text: `已向 ${getPlatformLabel(targetPlatform)} 发送提醒！` });
+        await fetchSettings();
       } else {
-        alert(data.error || '发送失败');
+        setMessage({ type: 'error', text: data.error || '发送失败' });
       }
     } catch {
-      alert('发送失败，请重试');
+      setMessage({ type: 'error', text: '发送失败，请重试' });
     }
   }
 
   function loadSettings(setting: ReminderSetting) {
     setPlatform(setting.platform);
-    setUpdateFrequency(setting.update_frequency_days);
+    setUpdateFrequency(String(setting.update_frequency_days));
     setReminderEnabled(setting.reminder_enabled === 1);
     setWebhookUrl(setting.webhook_url || '');
   }
@@ -102,8 +115,7 @@ export default function ReminderSection({ onSettingsChange }: { onSettingsChange
       <div className="bg-slate-900/50 rounded-xl p-4 border border-slate-700">
         <h2 className="text-lg font-semibold text-slate-100 mb-2">提醒设置</h2>
         <p className="text-sm text-slate-400 mb-4">
-          设置各平台的数据更新频率和提醒方式。当数据超过设定时间未更新时，会在后台首页显示警告。
-          支持配置 Discord/Slack Webhook 来发送自动提醒。
+          设置各平台的数据更新周期。当数据超过设定时间未更新时，会在后台首页顶部显示警告；配置 Discord/Slack Webhook 后，可在下方手动推送提醒。
         </p>
 
         {message && (
@@ -126,6 +138,7 @@ export default function ReminderSection({ onSettingsChange }: { onSettingsChange
                 {Array.from(
                   new Map(
                     [...articlePlatforms, ...platforms.social.map(p => ({ value: p.value, label: p.label }))]
+                      .filter(p => isReminderEligible(p.value))
                       .map(p => [p.value, p])
                   ).values()
                 ).map((p) => (
@@ -139,9 +152,10 @@ export default function ReminderSection({ onSettingsChange }: { onSettingsChange
               <input
                 type="number"
                 value={updateFrequency}
-                onChange={(e) => setUpdateFrequency(parseInt(e.target.value) || 7)}
+                onChange={(e) => setUpdateFrequency(e.target.value)}
                 min={1}
                 max={365}
+                required
                 className="w-full px-3 py-2 bg-slate-800 border border-slate-600 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
               />
             </div>
@@ -201,7 +215,7 @@ export default function ReminderSection({ onSettingsChange }: { onSettingsChange
               <tbody>
                 {settings.map((setting, index) => (
                   <tr key={index} className="border-b border-slate-700/50">
-                    <td className="py-2 px-3 font-medium">{setting.platform}</td>
+                    <td className="py-2 px-3 font-medium">{getPlatformLabel(setting.platform)}</td>
                     <td className="py-2 px-3 text-right">{setting.update_frequency_days} 天</td>
                     <td className="py-2 px-3">
                       {setting.last_data_updated 
@@ -251,7 +265,7 @@ export default function ReminderSection({ onSettingsChange }: { onSettingsChange
         <div className="text-sm text-blue-300 space-y-2">
           <p><strong>Discord:</strong> 服务器设置 → 集成 → Webhook → 新建 Webhook → 复制 URL</p>
           <p><strong>Slack:</strong> Slack App → Incoming Webhooks → 添加新 Webhook → 选择频道 → 复制 URL</p>
-          <p className="mt-2">配置 Webhook 后，系统会在数据超过设定时间未更新时自动发送提醒。</p>
+          <p className="mt-2">配置公网 HTTPS Webhook 后，可点击列表中的“发送提醒”即时向频道推送催更通知；超期状态会实时显示在后台顶部警告栏。</p>
         </div>
       </div>
     </div>

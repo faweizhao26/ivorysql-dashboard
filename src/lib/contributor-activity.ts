@@ -252,7 +252,7 @@ export function aggregateMonthlyContributorActivity(
     const contributors = Array.from(data.counts, ([login, counts]) => ({
       login,
       ...counts,
-      total: counts.issue_count + counts.pr_count,
+      total: counts.issue_count + counts.merged_pr_count,
     }))
       .filter(contributor => data.validContributors.has(contributor.login))
       .sort((a, b) => b.total - a.total || a.login.localeCompare(b.login));

@@ -27,9 +27,9 @@ export function StatCard({ title, value, change, changeLabel, prefix = '', suffi
       <div className="text-3xl lg:text-4xl font-bold text-primary tabular-nums mb-2">
         {prefix}{typeof value === 'number' ? value.toLocaleString() : value}{suffix}
       </div>
-      {change !== undefined && change !== 0 && (
-        <div className={`text-sm font-medium ${change >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-          {change >= 0 ? '↑' : '↓'} {Math.abs(change).toFixed(1)}%{changeLabel && ` ${changeLabel}`}
+      {change !== undefined && (
+        <div className={`text-sm font-medium ${change > 0 ? 'text-emerald-400' : change < 0 ? 'text-red-400' : 'text-muted'}`}>
+          {change > 0 ? '↑' : change < 0 ? '↓' : '—'} {Math.abs(change).toFixed(1)}%{changeLabel && ` ${changeLabel}`}
         </div>
       )}
     </div>
@@ -76,9 +76,9 @@ export function ComparisonStatCard({
           {periodLabel && <span className="ml-1.5 opacity-80">({periodLabel})</span>}
         </div>
       )}
-      {change !== undefined && change !== 0 && (
-        <div className={`text-sm font-medium tabular-nums ${change >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-          {change >= 0 ? '↑' : '↓'} {Math.abs(change).toFixed(1)}%
+      {change !== undefined && (
+        <div className={`text-sm font-medium tabular-nums ${change > 0 ? 'text-emerald-400' : change < 0 ? 'text-red-400' : 'text-muted'}`}>
+          {change > 0 ? '↑' : change < 0 ? '↓' : '—'} {Math.abs(change).toFixed(1)}%
         </div>
       )}
     </div>
@@ -127,9 +127,9 @@ export function PlatformCard({ name, icon, platform, followers, views, articles,
           </div>
         )}
       </div>
-      {change !== undefined && change !== 0 && (
-        <div className={`text-xs mt-3 font-medium tabular-nums ${change >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-          {change >= 0 ? '↑' : '↓'} {Math.abs(change).toFixed(1)}%{changePeriod && ` ${changePeriod}`}
+      {change !== undefined && (
+        <div className={`text-xs mt-3 font-medium tabular-nums ${change > 0 ? 'text-emerald-400' : change < 0 ? 'text-red-400' : 'text-muted'}`}>
+          {change > 0 ? '↑' : change < 0 ? '↓' : '—'} {Math.abs(change).toFixed(1)}%{changePeriod && ` ${changePeriod}`}
         </div>
       )}
     </div>

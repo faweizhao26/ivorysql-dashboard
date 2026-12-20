@@ -202,12 +202,36 @@ export async function saveReminderSettings(settings: ReminderSettings): Promise<
       settings.webhook_url || null]);
 }
 
+function latestTimestamp(a?: string | Date | null, b?: string | Date | null): string | Date | null {
+  if (!a) return b ?? null;
+  if (!b) return a;
+  return new Date(a).getTime() >= new Date(b).getTime() ? a : b;
+}
+
 export async function getReminderSettings(platform?: string): Promise<ReminderSettings | ReminderSettings[] | null> {
+  const baseQuery = `
+    SELECT r.id, r.platform, r.update_frequency_days, r.reminder_enabled, r.webhook_url, r.last_reminder_sent,
+      CASE
+        WHEN s.run_count > 0 AND r.platform NOT IN ('wechat', 'oschina', 'ctoutiao', 'toutiao', 'zhihu', 'official', 'juejin')
+          THEN s.last_success_at
+        ELSE GREATEST(r.last_data_updated, ss.last_social_updated)
+      END AS last_data_updated
+    FROM reminder_settings r
+    LEFT JOIN (
+      SELECT platform, COUNT(*) AS run_count,
+        MAX(finished_at) FILTER (WHERE status = 'success') AS last_success_at
+      FROM sync_runs GROUP BY platform
+    ) s ON s.platform = r.platform
+    LEFT JOIN (
+      SELECT platform, MAX(updated_at) AS last_social_updated
+      FROM social_stats GROUP BY platform
+    ) ss ON ss.platform = r.platform
+  `;
   if (platform) {
-    const result = await query('SELECT * FROM reminder_settings WHERE platform = $1', [platform]);
+    const result = await query(`${baseQuery} WHERE r.platform = $1`, [platform]);
     return result.rows[0] || null;
   }
-  const result = await query('SELECT * FROM reminder_settings');
+  const result = await query(`${baseQuery} ORDER BY r.platform ASC`);
   return result.rows;
 }
 
@@ -230,19 +254,26 @@ export async function updateReminderLastUpdated(platform: string): Promise<void>
 export async function getStalePlatforms(): Promise<{ platform: string; daysSinceUpdate: number | null; updateFrequency: number }[]> {
   const result = await query(`
     SELECT r.*,
-      CASE WHEN s.run_count > 0 THEN s.last_success_at ELSE r.last_data_updated END AS effective_updated_at
+      ss.last_social_updated AS social_updated_at,
+      CASE WHEN s.run_count > 0 THEN s.last_success_at ELSE GREATEST(r.last_data_updated, ss.last_social_updated) END AS effective_updated_at
     FROM reminder_settings r
     LEFT JOIN (
       SELECT platform, COUNT(*) AS run_count,
         MAX(finished_at) FILTER (WHERE status = 'success') AS last_success_at
       FROM sync_runs GROUP BY platform
     ) s ON s.platform = r.platform
+    LEFT JOIN (
+      SELECT platform, MAX(updated_at) AS last_social_updated
+      FROM social_stats GROUP BY platform
+    ) ss ON ss.platform = r.platform
     WHERE r.reminder_enabled = 1 AND r.platform <> 'juejin'
   `);
   const today = new Date();
   
   return result.rows.map(s => {
-    const updatedAt = contentUpdateMode(s.platform) === 'manual' ? s.last_data_updated : s.effective_updated_at;
+    const updatedAt = contentUpdateMode(s.platform) === 'manual'
+      ? latestTimestamp(s.last_data_updated, s.social_updated_at)
+      : s.effective_updated_at;
     const daysSinceUpdate = updatedAt ? Math.floor((today.getTime() - new Date(updatedAt).getTime()) / 86_400_000) : null;
     return {
       platform: s.platform,

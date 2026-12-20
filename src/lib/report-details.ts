@@ -3,7 +3,8 @@ import { CONTENT_PLATFORMS } from './content-overview';
 import type { ContributorActivityItem } from './contributor-activity';
 import type { ReportLine, ReportSources } from './operations-report';
 
-export const platformName = (key: string) => CONTENT_PLATFORMS.find(p => p.key === key)?.name ?? key;
+const EXTRA_PLATFORM_NAMES: Record<string, string> = { ifclub: 'IFCLUB', juejin: '掘金' };
+export const platformName = (key: string) => CONTENT_PLATFORMS.find(p => p.key === key)?.name ?? EXTRA_PLATFORM_NAMES[key] ?? key;
 
 export function reportLink(label: string, raw?: string | null) {
   if (raw) {
@@ -54,7 +55,7 @@ export function publicationDetails(articles: ReportSources['articles'], contribu
       tags,
       text: [a.date, platformName(a.platform), a.article_title, category,
         source && '来源：' + source,
-        tags.includes('布道者投稿') && '布道者投稿' + (authors?.size ? '：' + [...authors].join('、') : ''),
+        tags.includes('布道者投稿') && (authors?.size ? '布道者投稿：' + [...authors].join('、') : !explicit.test(source) ? '布道者投稿' : ''),
         a.views == null ? '阅读量待补录' : '累计阅读 ' + a.views.toLocaleString('zh-CN')].filter(Boolean).join(' · '),
       links: reportLink('原文', a.article_url),
     } satisfies ReportLine & { date: string };

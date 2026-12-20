@@ -202,6 +202,16 @@ export async function getArticleDetailsByPlatform(platform: string, days: number
   return result.rows;
 }
 
+export async function getAllArticleDetailsByPlatform(platform: string): Promise<ArticleDetails[]> {
+  const result = await query(
+    `SELECT * FROM article_details
+     WHERE platform = $1
+     ORDER BY COALESCE(NULLIF(published_date, ''), date) DESC, id DESC`,
+    [platform]
+  );
+  return result.rows;
+}
+
 export async function getRecentArticleDetailsByPlatform(
   platform: string,
   limit: number = 50,
@@ -308,8 +318,9 @@ export async function getPagedArticleDetails(options: {
 }): Promise<PagedArticleDetails> {
   const { conditions, values } = articleDetailFilter(options.range, options.platform);
   if (options.search) {
-    values.push(`%${options.search}%`);
-    conditions.push(`article_title ILIKE $${values.length}`);
+    const escaped = options.search.replace(/[\\%_]/g, '\\$&');
+    values.push(`%${escaped}%`);
+    conditions.push(`article_title ILIKE $${values.length} ESCAPE '\\'`);
   }
   if (options.category) {
     values.push(options.category);

@@ -3,7 +3,7 @@ import { ARTICLE_PLATFORMS, parseArticleDateRange } from '@/lib/article-query';
 
 function csvCell(value: unknown): string {
   const raw = String(value ?? '');
-  const text = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  const text = /^\s*[=+\-@\t\r\n]/.test(raw) ? `'${raw}` : raw;
   return `"${text.replace(/"/g, '""')}"`;
 }
 
@@ -18,13 +18,19 @@ export async function GET(request: Request) {
     const articles = await getAllArticleDetailsForExport(platform, range);
     const header = ['平台', '发布日期', '标题', '链接', '当前累计阅读量', '分类', '来源'];
     const rows = articles.map(article => [
-      article.platform, article.published_date || article.date, article.article_title, article.article_url || '', article.views,
-      article.content_category || '', article.content_source || '',
+      article.platform,
+      article.published_date || article.date,
+      article.article_title,
+      article.article_url || '',
+      article.views,
+      article.content_category || '',
+      article.content_source || '',
     ]);
     const csv = `\uFEFF${[header, ...rows].map(row => row.map(csvCell).join(',')).join('\n')}`;
     return new Response(csv, {
       headers: {
         'Content-Type': 'text/csv; charset=utf-8',
+        'Cache-Control': 'private, no-store',
         'Content-Disposition': `attachment; filename="ivorysql-content-${platform || 'all'}${range ? `-${range.start}-${range.end}` : ''}.csv"`,
       },
     });

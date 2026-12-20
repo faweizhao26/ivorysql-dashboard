@@ -9,6 +9,7 @@ import {
 } from '@/lib/db';
 import { isReminderEligible } from '@/lib/data-safeguards';
 import { eventAccess } from '@/lib/event-access';
+import { getPlatformLabel } from '@/lib/platform-labels';
 
 const denied = () => NextResponse.json({ error: '仅管理员可管理提醒配置' }, { status: 403 });
 
@@ -114,13 +115,20 @@ export async function PUT(request: Request) {
           return NextResponse.json({ error: 'Webhook URL 不安全，请重新配置公网 HTTPS 地址' }, { status: 400 });
         }
         try {
+          const platformName = getPlatformLabel(platform);
+          const daysSince = settings.last_data_updated
+            ? Math.max(0, Math.floor((Date.now() - new Date(settings.last_data_updated).getTime()) / 86_400_000))
+            : null;
+          const detail = daysSince === null
+            ? `尚未有更新记录（建议每 ${settings.update_frequency_days} 天更新）`
+            : `距上次更新已 ${daysSince} 天（设定更新周期 ${settings.update_frequency_days} 天）`;
+          const reminderText = `🔔 数据更新提醒：${platformName} ${detail}，请及时更新！`;
+          const isSlack = new URL(settings.webhook_url).hostname.toLowerCase().endsWith('slack.com');
           const response = await fetch(settings.webhook_url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             signal: AbortSignal.timeout(10_000),
-            body: JSON.stringify({
-              content: `🔔 数据更新提醒：${platform} 已经 ${settings.update_frequency_days} 天没有更新数据了，请及时更新！`
-            })
+            body: JSON.stringify(isSlack ? { text: reminderText } : { content: reminderText })
           });
 
           if (response.ok) {

@@ -39,11 +39,13 @@ export function toDashboardContributorSummary(row: DashboardRow | null): Dashboa
 }
 
 export function toDashboardSocialSummary(row: DashboardRow): DashboardRow {
+  const followers = Number(row.followers) || Number(row.subscribers) || 0;
+  const views = Number(row.views) || Number(row.video_views) || 0;
   return {
     date: row.date,
     platform: row.platform,
-    followers: row.followers,
-    views: row.views,
+    followers,
+    views,
   };
 }
 

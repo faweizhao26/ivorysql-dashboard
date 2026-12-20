@@ -81,8 +81,9 @@ export async function proxy(request: NextRequest) {
   }
 
   if (accessLevel === 'viewer') {
-    if ((request.method === 'GET' || request.method === 'HEAD') && pathname.replace(/\/$/, '') === '/api/reminders') {
-      return NextResponse.json({ error: '仅管理员可查看提醒配置' }, { status: 403 });
+    const normalizedPath = pathname.replace(/\/$/, '');
+    if ((request.method === 'GET' || request.method === 'HEAD') && (normalizedPath === '/api/reminders' || normalizedPath === '/api/manual')) {
+      return NextResponse.json({ error: '仅管理员可查看后台配置与录入记录' }, { status: 403 });
     }
     if (pathname === '/api/reports' || pathname.startsWith('/api/reports/') || pathname === '/api/content/calendar' || pathname.startsWith('/api/content/calendar/')) {
       return NextResponse.json({ error: 'Unauthorized - Admin access required' }, { status: 403 });

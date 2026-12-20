@@ -1,12 +1,24 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { safeReturnPath } from '@/lib/session-response';
+
+const AUTH_ERROR_MESSAGES: Record<string, string> = {
+  admin_required: '该页面仅限管理员访问，请使用管理密码登录',
+  server_not_configured: '服务端尚未配置访问密码，请联系管理员',
+};
 
 export default function AuthPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get('error');
+    if (code && AUTH_ERROR_MESSAGES[code]) {
+      setError(AUTH_ERROR_MESSAGES[code]);
+    }
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,7 +90,7 @@ export default function AuthPage() {
             <span className="text-slate-400 font-medium">布道者密码：</span>仅查看布道者数据
           </p>
           <p className="text-xs text-slate-500 mb-1">
-            <span className="text-slate-400 font-medium">全站查看密码：</span>只读，可查看所有页面
+            <span className="text-slate-400 font-medium">全站查看密码：</span>只读，可查看公开运营看板（不含后台与运营报告）
           </p>
           <p className="text-xs text-slate-500">
             <span className="text-slate-400 font-medium">管理密码：</span>完整权限，可编辑数据

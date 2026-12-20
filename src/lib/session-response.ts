@@ -18,5 +18,8 @@ export function safeReturnPath(value: string | null, level?: AccessLevel): strin
   if (!value || !value.startsWith('/') || value.startsWith('//') || /[\\\r\n]/.test(value)) return '/';
   const url = new URL(value, 'https://dashboard.invalid');
   if (url.origin !== 'https://dashboard.invalid' || url.pathname.startsWith('/auth')) return '/';
+  if (level === 'viewer' && (url.pathname === '/admin' || url.pathname.startsWith('/admin/') || url.pathname === '/reports' || url.pathname.startsWith('/reports/'))) {
+    return '/';
+  }
   return url.pathname + url.search + url.hash;
 }

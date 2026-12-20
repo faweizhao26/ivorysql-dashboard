@@ -8,12 +8,31 @@ interface DataEntry {
   id?: number;
   date: string;
   category: string;
+  platform?: string;
   metric: string;
   value: number;
   notes?: string;
 }
 
-export default function ManualDataSection() {
+function formatRecordLabels(record: DataEntry): { platformLabel: string; metricLabel: string } {
+  const category = isDataCategory(record.category) ? record.category : null;
+  let platformKey = record.platform || '';
+  let metricKey = record.metric || '';
+  if (category === 'activity' && !platformKey && metricKey.includes('_')) {
+    const idx = metricKey.indexOf('_');
+    platformKey = metricKey.slice(0, idx);
+    metricKey = metricKey.slice(idx + 1);
+  }
+  const platformLabel = category
+    ? (platforms[category].find(p => p.value === platformKey)?.label || platformKey || record.category)
+    : (platformKey || record.category);
+  const metricLabel = category
+    ? (metricsByCategory[category].find(m => m.value === metricKey)?.label || metricKey)
+    : metricKey;
+  return { platformLabel, metricLabel };
+}
+
+export default function ManualDataSection({ onDataChange }: { onDataChange?: () => void } = {}) {
   const [selection, setSelection] = useState(() => getManualSelection('social'));
   const { category, platform, metric } = selection;
   const [date, setDate] = useState(getBeijingDate);
@@ -59,14 +78,18 @@ export default function ManualDataSection() {
         })
       });
 
-      if (!res.ok) throw new Error('Failed to save');
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || '保存失败，请重试');
+      }
 
       setMessage({ type: 'success', text: '数据保存成功！' });
       setValue('');
       setNotes('');
       fetchRecords();
-    } catch {
-      setMessage({ type: 'error', text: '保存失败，请重试' });
+      onDataChange?.();
+    } catch (err) {
+      setMessage({ type: 'error', text: err instanceof Error ? err.message : '保存失败，请重试' });
     } finally {
       setLoading(false);
     }
@@ -134,6 +157,7 @@ export default function ManualDataSection() {
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
+                required
                 className="w-full px-3 py-2 bg-slate-800 border border-slate-600 rounded-lg text-slate-200 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
               />
             </div>
@@ -161,7 +185,7 @@ export default function ManualDataSection() {
                 type="text"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="可选备注"
+                placeholder={category === 'activity' ? '可选备注' : '仅活动数据保存备注'}
                 className="w-full px-3 py-2 bg-slate-800 border border-slate-600 rounded-lg text-slate-200 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
               />
             </div>
@@ -195,15 +219,18 @@ export default function ManualDataSection() {
                 </tr>
               </thead>
               <tbody>
-                {records.slice(0, 20).map((record, index) => (
-                  <tr key={index} className="border-b border-slate-700/50">
-                    <td className="py-2 px-3 text-slate-300">{record.date}</td>
-                    <td className="py-2 px-3 text-slate-300">{record.category}</td>
-                    <td className="py-2 px-3 text-slate-300">{record.metric}</td>
-                    <td className="py-2 px-3 text-right font-medium text-slate-200">{record.value.toLocaleString()}</td>
-                    <td className="py-2 px-3 text-slate-500">{record.notes || '-'}</td>
-                  </tr>
-                ))}
+                {records.slice(0, 20).map((record, index) => {
+                  const { platformLabel, metricLabel } = formatRecordLabels(record);
+                  return (
+                    <tr key={record.id ?? `${record.date}-${record.platform || record.category}-${record.metric}-${index}`} className="border-b border-slate-700/50">
+                      <td className="py-2 px-3 text-slate-300">{record.date}</td>
+                      <td className="py-2 px-3 text-slate-300">{platformLabel}</td>
+                      <td className="py-2 px-3 text-slate-300">{metricLabel}</td>
+                      <td className="py-2 px-3 text-right font-medium text-slate-200">{record.value.toLocaleString()}</td>
+                      <td className="py-2 px-3 text-slate-500">{record.notes || '-'}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -79,7 +79,7 @@ export function getContributionBudget(history: EvangelistContributionDraft[], dr
   const year = (draft.date || getBeijingDate()).slice(0, 4);
   const other = history.filter(row => row.id === undefined || row.id !== draft.id);
   const inYear = other.filter(row => {
-    const created = row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at;
+    const created = row.created_at instanceof Date ? getBeijingDate(row.created_at) : row.created_at;
     return (row.date || created || year).startsWith(year);
   });
   const points = (rows: EvangelistContributionDraft[]) => rows.reduce((sum, row) => sum + (Number(row.points) || 0), 0);
@@ -89,7 +89,7 @@ export function getContributionBudget(history: EvangelistContributionDraft[], dr
   if (rule?.annualLimit) limits.push({ scope: 'type', label: `${year} 年该类型`, currentPoints: points(inYear.filter(sameType)), limit: rule.annualLimit });
   if (rule?.category === '宣传') limits.push({ scope: 'promotion', label: `${year} 年宣传类合计`, currentPoints: points(inYear.filter(row => getEvangelistRule(row.type)?.category === '宣传')), limit: 60 });
   if (rule?.once) {
-    limits.push({ scope: 'once', label: '每人一次', currentPoints: points(other.filter(sameType)), limit: 30 });
+    limits.push({ scope: 'once', label: '每人一次', currentPoints: points(other.filter(sameType)), limit: rule.points ?? 30 });
     if (other.some(sameType)) availablePoints = 0;
   }
   if (rule?.articlePath && getArticleKey(draft)) {
@@ -105,13 +105,24 @@ export function isHistoricalScorePreserved(body: EvangelistContributionDraft, pr
   if (!previous || previous.rules_version === EVANGELIST_RULES_VERSION || previous.participant_id !== body.participant_id) return false;
   const mapped = mapLegacyContribution(body);
   const oldMapped = mapLegacyContribution(previous);
+  const nextDate = body.date || null;
+  const prevDate = previous.date || null;
+  const dateAllowed = nextDate === prevDate || (!prevDate && nextDate !== null && isArticleDate(nextDate));
   return mapped.type === oldMapped.type && mapped.category === oldMapped.category
-    && body.points === previous.points && (body.date || null) === (previous.date || null)
+    && body.points === previous.points && dateAllowed
     && (body.article_key || null) === (previous.article_key || null);
 }
 export function prepareEvangelistContribution(body: EvangelistContributionDraft, history: EvangelistContributionDraft[], previous?: EvangelistContributionDraft) {
   if (!Number.isSafeInteger(body.participant_id) || Number(body.participant_id) <= 0) throw new RangeError('请选择有效成员');
   if (previous && previous.participant_id !== body.participant_id) throw new RangeError('不能更换已有贡献的成员');
+  const rawUrl = typeof body.url === 'string' ? body.url.trim() : '';
+  if (rawUrl) {
+    let parsed: URL;
+    try { parsed = new URL(rawUrl); } catch { throw new RangeError('链接必须是有效的 HTTP 或 HTTPS 地址'); }
+    if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) {
+      throw new RangeError('链接必须是有效的 HTTP 或 HTTPS 地址');
+    }
+  }
   const mapped = mapLegacyContribution(body);
   const rule = getEvangelistRule(mapped.type);
   const historical = isHistoricalScorePreserved(body, previous);

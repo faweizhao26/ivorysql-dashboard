@@ -40,15 +40,19 @@ function ContentPageRoute() {
   const { accessLevel } = useAuth();
   const [calendar, setCalendar] = useState(false);
   let dateRange: ArticleDateRange | undefined;
+  let invalidRange = false;
   try {
     dateRange = parseArticleDateRange(params);
   } catch {
-    return <div role="alert" className="space-y-3 text-sm text-red-400"><p>发布日期范围无效，请选择有效的开始和结束日期。</p><Link href="/content" className="text-indigo-300">查看全部日期</Link></div>;
+    invalidRange = true;
   }
-  return <>{accessLevel === 'admin' && <nav className="event-tabs" aria-label="内容视图">
+  const tabs = accessLevel === 'admin' && <nav className="event-tabs" aria-label="内容视图">
     <button aria-pressed={!calendar} onClick={() => setCalendar(false)}>内容阅读量</button>
     <button aria-pressed={calendar} onClick={() => setCalendar(true)}>发布日历</button>
-  </nav>}{calendar && accessLevel === 'admin' ? <PublicationCalendar /> : <ContentPageContent key={`${dateRange?.start || ''}/${dateRange?.end || ''}`} dateRange={dateRange} />}</>;
+  </nav>;
+  if (calendar && accessLevel === 'admin') return <>{tabs}<PublicationCalendar /></>;
+  if (invalidRange) return <>{tabs}<div role="alert" className="space-y-3 text-sm text-red-400"><p>发布日期范围无效，请选择有效的开始和结束日期。</p><Link href="/content" className="text-indigo-300">查看全部日期</Link></div></>;
+  return <>{tabs}<ContentPageContent dateRange={dateRange} /></>;
 }
 
 function ContentPageContent({ dateRange }: { dateRange?: ArticleDateRange }) {
@@ -148,7 +152,10 @@ function ContentPageContent({ dateRange }: { dateRange?: ArticleDateRange }) {
         ...(editingArticle.views != null && editingArticle.views !== items.find(a => a.id === editingArticle.id)?.views ? { views: editingArticle.views } : {}),
       }),
     });
-      if (!response.ok) throw new Error((await response.json()).error || '文章保存失败，请重试');
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.error || '文章保存失败，请重试');
+      }
       setEditingArticle(null);
       setListVersion(version => version + 1);
       await loadSummaries();
@@ -161,7 +168,10 @@ function ContentPageContent({ dateRange }: { dateRange?: ArticleDateRange }) {
     mutationPending.current = true; setSaving(true); setWriteError('');
     try {
       const response = await fetch(`/api/articles?id=${article.id}`, { method: 'DELETE' });
-      if (!response.ok) throw new Error((await response.json()).error || '文章删除失败');
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.error || '文章删除失败');
+      }
       setListVersion(version => version + 1);
       await loadSummaries();
     } catch (error) { setWriteError(error instanceof Error ? error.message : '文章删除失败，请重试'); }
@@ -185,7 +195,8 @@ function ContentPageContent({ dateRange }: { dateRange?: ArticleDateRange }) {
         setPage(1);
         window.history.pushState(null, '', `/content${query.size ? `?${query}` : ''}`);
       }} />
-      {(summaryError || writeError) && <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-red-400"><span>{summaryError || writeError}</span>{summaryError && <button type="button" aria-label="重试平台汇总" onClick={() => { setListVersion(version => version + 1); void loadSummaries(); }} className="inline-flex items-center gap-1 text-slate-300"><RefreshCw size={14} />重试</button>}</div>}
+      {summaryError && <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-red-400"><span>{summaryError}</span><button type="button" aria-label="重试平台汇总" onClick={() => { setListVersion(version => version + 1); void loadSummaries(); }} className="inline-flex items-center gap-1 text-slate-300"><RefreshCw size={14} />重试</button></div>}
+      {writeError && !editingArticle && <div role="alert" className="text-sm text-red-400">{writeError}</div>}
 
       <section>
         <h2 className="mb-4 text-lg font-semibold text-slate-100">平台汇总</h2>
@@ -263,7 +274,7 @@ function ContentPageContent({ dateRange }: { dateRange?: ArticleDateRange }) {
           <form role="dialog" aria-modal="true" aria-labelledby="edit-article-title" onSubmit={saveEdit} onMouseDown={event => event.stopPropagation()} className="card w-full max-w-2xl p-5 space-y-4">
             <h3 id="edit-article-title" className="text-lg font-semibold text-primary">编辑文章</h3>
             <label className="block text-sm text-secondary">累计阅读量
-              <input type="number" min="0" max="2147483647" step="1" placeholder="待补录" value={editingArticle.views ?? ''} onChange={event => setEditingArticle({ ...editingArticle, views: event.target.value === '' ? null : Number(event.target.value) })} className="mt-1 w-full px-3 py-2 rounded" />
+              <input type="number" min="0" max="2147483647" step="1" placeholder={items.find(a => a.id === editingArticle.id)?.views != null ? '留空则保留原值' : '待补录'} value={editingArticle.views ?? ''} onChange={event => setEditingArticle({ ...editingArticle, views: event.target.value === '' ? null : Number(event.target.value) })} className="mt-1 w-full px-3 py-2 rounded" />
             </label>
             <label className="block text-sm text-secondary">文章标题
               <input required value={editingArticle.article_title} onChange={event => setEditingArticle({ ...editingArticle, article_title: event.target.value })} className="mt-1 w-full px-3 py-2 rounded" />

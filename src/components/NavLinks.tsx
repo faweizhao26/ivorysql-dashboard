@@ -35,6 +35,9 @@ export function NavigationLinks({ pathname, accessLevel, onNavigate }: {
 
 export default function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname() || '/';
-  const { accessLevel } = useAuth();
+  const { accessLevel, loading } = useAuth();
+  if (loading && accessLevel === null) {
+    return <nav className="app-navigation" aria-label="主要导航" aria-busy="true" />;
+  }
   return <NavigationLinks pathname={pathname} accessLevel={accessLevel} onNavigate={onNavigate} />;
 }
