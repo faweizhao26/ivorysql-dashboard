@@ -13,6 +13,16 @@ export interface ContributorActivityItem {
   url?: string;
 }
 
+export function contributionDisplay(item: ContributorActivityItem) {
+  return {
+    type: item.type === 'issue' ? 'Issue' : 'PR',
+    title: item.title || '未命名贡献',
+    date: item.type === 'pr' && item.status === 'merged' ? item.merged_at || item.created_at : item.created_at,
+    status: item.status === 'merged' ? '已合并' : item.status === 'open' ? '开放中'
+      : item.type === 'issue' ? '已关闭' : '已关闭未合并',
+  };
+}
+
 export interface MainRepoContributor {
   login: string;
   issue_count: number;

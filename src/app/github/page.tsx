@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { LucideIcon } from 'lucide-react';
 import { BarChart3, CheckCircle2, CircleDot, Clock, Eye, FileText, GitFork, GitMerge, GitPullRequest, PenLine, RefreshCw, Rocket, Sparkles, Sprout, Star, Users } from 'lucide-react';
 import { getBeijingDate } from '@/lib/date';
 import { StatCard } from '@/components/StatCard';
@@ -8,17 +9,13 @@ import { metricChange } from '@/lib/metric-periods';
 import { useAuth } from '@/app/auth-provider';
 import { TimeRangeSelector, DateRange } from '@/components/TimeRangeSelector';
 import { TrendChart } from '@/components/Charts';
-import { ActivityTimeline } from '@/components/Timeline';
-import { downloadCSV } from '@/lib/csv-utils';
-import { contributorCalendarMonths, isCurrentContributionMonth, normalizeMonthlyContributorActivity, type MainRepoMonthlyActivity } from '@/lib/contributor-activity';
+import { ActivityTimeline, formatTimelineDate } from '@/components/Timeline';
+import { contributionDisplay, contributorCalendarMonths, isCurrentContributionMonth, normalizeMonthlyContributorActivity, type MainRepoContributor } from '@/lib/contributor-activity';
 
-interface MonthlyContributor {
-  login: string;
-  issue_count: number;
-  pr_count: number;
-  merged_pr_count: number;
-  unmerged_pr_count: number;
-  total: number;
+type Card = { title: string; value: number | string; icon: LucideIcon; change?: number; changeLabel?: string };
+
+function renderCard({ icon: Icon, ...props }: Card) {
+  return <StatCard key={props.title} {...props} icon={<Icon size={18} aria-hidden="true" />} />;
 }
 
 interface GitHubPageData {
@@ -43,13 +40,6 @@ interface GitHubPageData {
   contributors: {
     latest: {
       date: string;
-      total_contributors: number;
-      contributors_before_2026: number;
-      cumulative_2026: number;
-      new_contributors_daily: number;
-      new_contributors_weekly: number;
-      new_contributors_monthly: number;
-      new_contributors_quarterly: number;
       main_repo_issue_creators?: number;
       main_repo_pr_creators?: number;
       main_repo_unique_creators?: number;
@@ -61,43 +51,9 @@ interface GitHubPageData {
       main_repo_unmerged_pr_creators?: number;
       main_repo_activity_since?: string;
       main_repo_code_contributors?: number;
-      main_repo_monthly_activity?: Array<{
-        month: string;
-        contributor_count: number;
-        year_first_contributor_count?: number;
-        new_contributor_count: number;
-        issue_count: number;
-        pr_count: number;
-        merged_pr_count: number;
-        unmerged_pr_count: number;
-        year_first_contributors?: string[];
-        new_contributors: string[];
-        contributors: MonthlyContributor[];
-        contributions: Array<{
-          number: number;
-          type: 'issue' | 'pr';
-          author: string;
-          created_at: string;
-          merged_at?: string;
-          status: 'open' | 'closed' | 'merged';
-          title?: string;
-          url?: string;
-        }>;
-      }>;
-      main_repo_top_contributors?: Array<{
-        login: string;
-        issue_count: number;
-        pr_count: number;
-        merged_pr_count: number;
-        unmerged_pr_count: number;
-        total: number;
-      }>;
+      main_repo_monthly_activity?: Parameters<typeof normalizeMonthlyContributorActivity>[0];
+      main_repo_top_contributors?: MainRepoContributor[];
     } | null;
-    history: Array<{
-      date: string;
-      cumulative_2026: number;
-      new_contributors_daily: number;
-    }>;
   };
   events: Array<{
     date: string;
@@ -127,6 +83,9 @@ export default function GitHubPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [syncVer, setSyncVer] = useState(0);
   const [preferredYear, setPreferredYear] = useState<number | null>(null);
+  const monthList = useRef<HTMLDivElement>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState(false);
 
   const isSingleDay = dateRange.start === dateRange.end;
 
@@ -232,6 +191,66 @@ export default function GitHubPage() {
 
   const currentPeriod = `${dateRange.start} ~ ${dateRange.end}`;
   const displayDate = isSingleDay ? dateRange.start : currentPeriod;
+  const comparison = prevGitHub ? `较 ${prevGitHub.date}` : undefined;
+  const repositoryCards: Card[] = [
+    { title: 'Stars', value: latestGitHub?.stars ?? '-', icon: Star, change: metricChange(latestGitHub?.stars, prevGitHub?.stars), changeLabel: comparison },
+    { title: 'Forks', value: latestGitHub?.forks ?? '-', icon: GitFork, change: metricChange(latestGitHub?.forks, prevGitHub?.forks), changeLabel: comparison },
+    { title: 'Watchers', value: latestGitHub?.watchers ?? 0, icon: Eye },
+    { title: 'Open Issues', value: latestGitHub?.open_issues ?? 0, icon: CircleDot },
+    { title: 'Open PRs', value: latestGitHub?.open_prs ?? 0, icon: GitPullRequest },
+    { title: 'Releases', value: latestGitHub?.releases_count ?? 0, icon: Rocket },
+  ];
+  const codeCard = { title: '主分支代码贡献者', value: latestContributors?.main_repo_code_contributors ?? latestGitHub?.contributors ?? 0, icon: Users };
+  const communityPeriod = `${latestContributors?.main_repo_activity_since || '待同步'} 至 ${latestContributors?.date || '待同步'}`;
+  const communityCards: Card[] = [
+    { title: '去重参与者', value: latestContributors?.main_repo_unique_creators ?? 0, icon: Users },
+    { title: 'Issue 创建数', value: latestContributors?.main_repo_issue_count ?? 0, icon: CircleDot },
+    { title: 'PR 提交数', value: latestContributors?.main_repo_pr_count ?? 0, icon: GitPullRequest },
+    { title: '已合并 PR', value: latestContributors?.main_repo_merged_pr_count ?? 0, icon: CheckCircle2 },
+    { title: '未合并 PR', value: latestContributors?.main_repo_unmerged_pr_count ?? 0, icon: Clock },
+    { title: 'Issue 创建者', value: latestContributors?.main_repo_issue_creators ?? 0, icon: FileText },
+    { title: 'PR 提交者', value: latestContributors?.main_repo_pr_creators ?? 0, icon: PenLine },
+    { title: '已合并 PR 贡献者', value: latestContributors?.main_repo_merged_pr_creators ?? 0, icon: GitMerge },
+    { title: '未合并 PR 提交者', value: latestContributors?.main_repo_unmerged_pr_creators ?? 0, icon: Clock },
+  ];
+  const annualCards: Card[] = monthlyActivity.length ? [
+    { title: `${year} 贡献者`, value: annualContributors.size, icon: Users },
+    { title: `${year} 年首次贡献者`, value: annualYearFirstContributors, icon: Sparkles },
+    { title: '历史首次贡献者', value: annualHistoricalNewContributors, icon: Sprout },
+    { title: 'Issue', value: annualIssues, icon: CircleDot },
+    { title: 'PR 记录', value: annualPrs, icon: GitPullRequest },
+    { title: '已合并 PR', value: annualMergedPrs, icon: CheckCircle2 },
+    { title: '未合并 PR', value: annualUnmergedPrs, icon: Clock },
+  ] : [];
+  const timeline = events.slice(0, 50);
+  const timelineTitle = `IvorySQL Issue/PR 动态 · ${displayDate}（${events.length > 50 ? '最近 50 / ' : ''}${events.length} 条）`;
+
+  async function exportPage() {
+    if (pending || loadError || exporting) return;
+    const openMonths = new Set(Array.from(monthList.current?.querySelectorAll('details[open]') ?? [], el => el.getAttribute('data-month')));
+    setExporting(true);
+    setExportError(false);
+    try {
+      const { buildGitHubWorkbook } = await import('@/lib/github-workbook');
+      const buffer = await buildGitHubWorkbook({
+        displayDate, communityPeriod, repositoryCards, codeCard, communityCards, annualCards,
+        top: mainRepoContributors, months: monthlyActivity, year, snapshot: latestContributors?.date,
+        expanded: monthlyActivity.filter(m => openMonths.has(m.month)),
+        history: githubHistory, timelineTitle,
+        events: timeline.map(e => ({ ...e, date: formatTimelineDate(e.date) })),
+      });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      link.download = `IvorySQL-GitHub-${displayDate.replace(' ~ ', '_')}${monthlyActivity.length ? '-' + year + '年贡献' : ''}.xlsx`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    } catch (error) {
+      console.error('GitHub export failed', error);
+      setExportError(true);
+    } finally {
+      setExporting(false);
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -247,11 +266,12 @@ export default function GitHubPage() {
             </span>
           )}
           <button
-            onClick={() => exportGitHubData(data, currentPeriod, monthlyActivity)}
-            disabled={pending || Boolean(loadError)}
+            onClick={exportPage}
+            disabled={pending || Boolean(loadError) || exporting}
+            title="导出当前页面，包含已展开月份的贡献明细"
             className="px-4 py-2 border border-slate-600 text-slate-300 rounded-lg hover:bg-slate-700 text-sm font-medium transition-colors"
           >
-            导出 CSV
+            {exporting ? '导出中…' : '导出 Excel'}
           </button>
           {isAdmin && (
             <button
@@ -274,6 +294,7 @@ export default function GitHubPage() {
         当前时间段: <span className="font-medium text-slate-200">{currentPeriod}</span>
       </div>
 
+      {exportError && <p role="alert" className="text-sm text-red-400">Excel 导出失败，请重试</p>}
       {syncError && (
         <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
           GitHub 同步失败：{syncError}
@@ -291,51 +312,14 @@ export default function GitHubPage() {
       <div>
         <h2 className="text-lg font-semibold text-primary mb-4">仓库基础指标</h2>
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-          <StatCard
-            title="Stars"
-            value={latestGitHub?.stars ?? '-'}
-            change={prevGitHub ? metricChange(latestGitHub?.stars, prevGitHub.stars) : undefined}
-            changeLabel={prevGitHub ? `较 ${prevGitHub.date}` : undefined}
-            icon={<Star size={18} aria-hidden="true" />}
-          />
-          <StatCard
-            title="Forks"
-            value={latestGitHub?.forks ?? '-'}
-            change={prevGitHub ? metricChange(latestGitHub?.forks, prevGitHub.forks) : undefined}
-            changeLabel={prevGitHub ? `较 ${prevGitHub.date}` : undefined}
-            icon={<GitFork size={18} aria-hidden="true" />}
-          />
-          <StatCard
-            title="Watchers"
-            value={latestGitHub?.watchers || 0}
-            icon={<Eye size={18} aria-hidden="true" />}
-          />
-          <StatCard
-            title="Open Issues"
-            value={latestGitHub?.open_issues || 0}
-            icon={<CircleDot size={18} aria-hidden="true" />}
-          />
-          <StatCard
-            title="Open PRs"
-            value={latestGitHub?.open_prs || 0}
-            icon={<GitPullRequest size={18} aria-hidden="true" />}
-          />
-          <StatCard
-            title="Releases"
-            value={latestGitHub?.releases_count || 0}
-            icon={<Rocket size={18} aria-hidden="true" />}
-          />
+          {repositoryCards.map(renderCard)}
         </div>
       </div>
 
       <div>
         <h2 className="text-lg font-semibold text-primary mb-4">主仓库主分支代码贡献者</h2>
         <div className="max-w-xs">
-          <StatCard
-            title="主分支代码贡献者"
-            value={latestContributors?.main_repo_code_contributors ?? latestGitHub?.contributors ?? 0}
-            icon={<Users size={18} aria-hidden="true" />}
-          />
+          {renderCard(codeCard)}
         </div>
       </div>
 
@@ -343,58 +327,14 @@ export default function GitHubPage() {
         <div className="flex flex-wrap items-baseline gap-3 mb-4">
           <h2 className="text-lg font-semibold text-primary">社区 Issue / PR 参与者</h2>
           <span className="text-xs text-muted">
-            {latestContributors?.main_repo_activity_since || '待同步'} 至 {latestContributors?.date || '待同步'} · 创建 Issue/PR 即计入参与
+            {communityPeriod} · 创建 Issue/PR 即计入参与
           </span>
         </div>
         <p className="text-xs text-muted mb-4">
           PR 是否合并不影响社区参与统计；已合并 PR 单独计入有效代码贡献参考，未合并 PR 保留为社区贡献记录。
         </p>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-          <StatCard
-            title="去重参与者"
-            value={latestContributors?.main_repo_unique_creators ?? 0}
-            icon={<Users size={18} aria-hidden="true" />}
-          />
-          <StatCard
-            title="Issue 创建数"
-            value={latestContributors?.main_repo_issue_count ?? 0}
-            icon={<CircleDot size={18} aria-hidden="true" />}
-          />
-          <StatCard
-            title="PR 提交数"
-            value={latestContributors?.main_repo_pr_count ?? 0}
-            icon={<GitPullRequest size={18} aria-hidden="true" />}
-          />
-          <StatCard
-            title="已合并 PR"
-            value={latestContributors?.main_repo_merged_pr_count ?? 0}
-            icon={<CheckCircle2 size={18} aria-hidden="true" />}
-          />
-          <StatCard
-            title="未合并 PR"
-            value={latestContributors?.main_repo_unmerged_pr_count ?? 0}
-            icon={<Clock size={18} aria-hidden="true" />}
-          />
-          <StatCard
-            title="Issue 创建者"
-            value={latestContributors?.main_repo_issue_creators ?? 0}
-            icon={<FileText size={18} aria-hidden="true" />}
-          />
-          <StatCard
-            title="PR 提交者"
-            value={latestContributors?.main_repo_pr_creators ?? 0}
-            icon={<PenLine size={18} aria-hidden="true" />}
-          />
-          <StatCard
-            title="已合并 PR 贡献者"
-            value={latestContributors?.main_repo_merged_pr_creators ?? 0}
-            icon={<GitMerge size={18} aria-hidden="true" />}
-          />
-          <StatCard
-            title="未合并 PR 提交者"
-            value={latestContributors?.main_repo_unmerged_pr_creators ?? 0}
-            icon={<Clock size={18} aria-hidden="true" />}
-          />
+          {communityCards.map(renderCard)}
         </div>
         {mainRepoContributors.length > 0 && (
           <div className="card p-5 mt-4">
@@ -424,18 +364,13 @@ export default function GitHubPage() {
             <span className="text-xs text-slate-400">快照：{latestContributors?.date}。创建 Issue 或合并 PR 计为有效贡献；年内首次（往年已贡献）与历史首次互不重复。已合并 PR 按合并月归档。</span>
           </div>
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-4 mb-4">
-            <StatCard title={`${year} 贡献者`} value={annualContributors.size} icon={<Users size={18} aria-hidden="true" />} />
-            <StatCard title={`${year} 年首次贡献者`} value={annualYearFirstContributors} icon={<Sparkles size={18} aria-hidden="true" />} />
-            <StatCard title="历史首次贡献者" value={annualHistoricalNewContributors} icon={<Sprout size={18} aria-hidden="true" />} />
-            <StatCard title="Issue" value={annualIssues} icon={<CircleDot size={18} aria-hidden="true" />} />
-            <StatCard title="PR 记录" value={annualPrs} icon={<GitPullRequest size={18} aria-hidden="true" />} />
-            <StatCard title="已合并 PR" value={annualMergedPrs} icon={<CheckCircle2 size={18} aria-hidden="true" />} />
-            <StatCard title="未合并 PR" value={annualUnmergedPrs} icon={<Clock size={18} aria-hidden="true" />} />
+            {annualCards.map(renderCard)}
           </div>
-          <div className="space-y-3">
+          <div className="space-y-3" ref={monthList}>
             {monthlyActivity.map(month => (
               <details
                 key={month.month}
+                data-month={month.month}
                 className="card overflow-hidden"
                 open={isCurrentContributionMonth(month.month)}
               >
@@ -491,19 +426,22 @@ export default function GitHubPage() {
                     <div>
                       <h3 className="text-sm font-semibold text-slate-200 mb-3">具体贡献</h3>
                       <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
-                        {month.contributions.map(contribution => (
-                          <div key={`${contribution.type}-${contribution.number}`} className="text-sm">
-                            <a
-                              href={contribution.url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="text-indigo-300 hover:text-indigo-200"
-                            >
-                              {contribution.type === 'issue' ? 'Issue' : 'PR'} #{contribution.number} · {contribution.title || '未命名贡献'}
-                            </a>
-                            <div className="text-xs text-slate-500">{contribution.author} · {getContributionDate(contribution)} · {formatContributionStatus(contribution.status)}</div>
-                          </div>
-                        ))}
+                        {month.contributions.map(contribution => {
+                          const item = contributionDisplay(contribution);
+                          return (
+                            <div key={`${contribution.type}-${contribution.number}`} className="text-sm">
+                              <a
+                                href={contribution.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-indigo-300 hover:text-indigo-200"
+                              >
+                                {item.type} #{contribution.number} · {item.title}
+                              </a>
+                              <div className="text-xs text-slate-500">{contribution.author} · {item.date} · {item.status}</div>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   </div>
@@ -533,7 +471,7 @@ export default function GitHubPage() {
         )}
       </div>
 
-      <ActivityTimeline events={events.slice(0,50)} title={`IvorySQL Issue/PR 动态 · ${displayDate}（${events.length > 50 ? '最近 50 / ' : ''}${events.length} 条）`} />
+      <ActivityTimeline events={timeline} title={timelineTitle} />
       </>}
     </div>
   );
@@ -549,7 +487,7 @@ function ContributorBreakdown({
 }: {
   title: string;
   description: string;
-  contributors: MonthlyContributor[];
+  contributors: MainRepoContributor[];
   names: string[];
   count: number;
   tone: 'indigo' | 'emerald';
@@ -585,107 +523,4 @@ function ContributorBreakdown({
       )}
     </section>
   );
-}
-
-function exportGitHubData(data: GitHubPageData | null, period: string, monthlyActivity: MainRepoMonthlyActivity[]) {
-  if (!data) return;
-
-  const rows: Record<string, unknown>[] = [];
-
-  if (data.github.history.length > 0) {
-    rows.push(...data.github.history.map(h => ({
-      指标: 'GitHub 仓库',
-      日期: h.date,
-      Stars: h.stars,
-      Forks: h.forks,
-      贡献者: h.contributors,
-      时间段: period,
-    })));
-  }
-
-  if (data.contributors.history.length > 0) {
-    rows.push(...data.contributors.history.map(h => ({
-      指标: '贡献者快照',
-      日期: h.date,
-      '2026 累计新增': h.cumulative_2026,
-      '每日新增': h.new_contributors_daily,
-      时间段: period,
-    })));
-  }
-
-  if (data.contributors.latest?.main_repo_unique_creators !== undefined) {
-    rows.push({
-      指标: '主仓库 Issue/PR 参与者',
-      去重参与者: data.contributors.latest.main_repo_unique_creators,
-      Issue创建数: data.contributors.latest.main_repo_issue_count,
-      PR提交数: data.contributors.latest.main_repo_pr_count,
-      已合并PR数: data.contributors.latest.main_repo_merged_pr_count,
-      未合并PR数: data.contributors.latest.main_repo_unmerged_pr_count,
-      已合并PR贡献者: data.contributors.latest.main_repo_merged_pr_creators,
-      未合并PR提交者: data.contributors.latest.main_repo_unmerged_pr_creators,
-      统计起点: data.contributors.latest.main_repo_activity_since,
-      时间段: period,
-    });
-  }
-
-  for (const month of monthlyActivity) {
-    const year = month.month.slice(0, 4);
-    rows.push({
-      指标: `${year} 月度贡献汇总`,
-      月份: month.month,
-      本月贡献者: month.contributor_count,
-      [`${year} 年首次贡献者数`]: month.year_first_contributor_count,
-      [`${year} 年首次贡献者`]: month.year_first_contributors.join('、'),
-      历史首次贡献者数: month.new_contributor_count,
-      历史首次贡献者: month.new_contributors.join('、'),
-      Issue: month.issue_count,
-      PR: month.pr_count,
-      '已合并 PR': month.merged_pr_count,
-      '未合并 PR': month.unmerged_pr_count,
-      时间段: period,
-    });
-    rows.push(...month.contributions.map(contribution => ({
-      指标: '具体贡献',
-      月份: month.month,
-      类型: contribution.type === 'issue' ? 'Issue' : 'PR',
-      编号: contribution.number,
-      贡献者: contribution.author,
-      标题: contribution.title,
-      日期: getContributionDate(contribution),
-      状态: formatContributionStatus(contribution.status),
-      链接: contribution.url,
-      时间段: period,
-    })));
-  }
-
-  const filteredEvents = (data.events || []).filter(
-    e => e.event_type === 'github_issue' || e.event_type === 'github_pr'
-  );
-  if (filteredEvents.length > 0) {
-    rows.push(...filteredEvents.map(e => ({
-      指标: 'Issue/PR 动态',
-      日期: e.date,
-      来源: e.source,
-      标题: e.title,
-      描述: e.description,
-      链接: e.url,
-      类型: e.event_type,
-      时间段: period,
-    })));
-  }
-
-  downloadCSV(rows, `ivorysql-github-${period.replace(/[~ ]/g, '_')}`);
-}
-
-function formatContributionStatus(status: 'open' | 'closed' | 'merged'): string {
-  if (status === 'merged') return '已合并';
-  if (status === 'open') return '开放中';
-  return '已关闭未合并';
-}
-
-function getContributionDate(contribution: { type: 'issue' | 'pr'; created_at: string; merged_at?: string; status: 'open' | 'closed' | 'merged' }): string {
-  if (contribution.type === 'pr' && contribution.status === 'merged') {
-    return contribution.merged_at || contribution.created_at;
-  }
-  return contribution.created_at;
 }

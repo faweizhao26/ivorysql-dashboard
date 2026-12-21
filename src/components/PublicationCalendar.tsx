@@ -9,6 +9,11 @@ import { PublicationRecords } from './PublicationRecords';
 
 const endpoint = '/api/content/calendar';
 const blank = (): PublicationPlan => ({ id: 0, title: '', planned_date: null, channels: ['wechat', 'official'] });
+const channelPresets = [
+  { label: '仅主渠道', channels: blank().channels },
+  { label: '全渠道', channels: publicationChannels.map(c => c.key) },
+  { label: 'PG 日报', channels: ['wechat', 'csdn', 'modb', 'oschina', 'sf', 'itpub'] },
+];
 const options = publicationChannels.map(p => <option key={p.key} value={p.key}>{p.name}</option>);
 async function request(method = 'GET', body?: object, search = '') {
   const r = await fetch(endpoint + search, { method, cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
@@ -99,7 +104,16 @@ export function PublicationCalendar() {
     </>}
     {mode==='edit' && <form onSubmit={e=>{e.preventDefault();void save(async()=>{await request('POST',{...draft,id:draft.id||null,action:'plan'});if(draft.planned_date)setMonth(draft.planned_date.slice(0,7));change('calendar');refresh();});}}>
       <fieldset disabled={busy}><div className="event-fields"><label className="event-field">选题标题<input required maxLength={200} value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})}/></label><label className="event-field">计划日期（可留空）<input type="date" value={draft.planned_date||''} onChange={e=>setDraft({...draft,planned_date:e.target.value||null})}/></label></div>
-      <h3>计划发布渠道</h3><div className="event-inline"><button type="button" className="event-button" onClick={()=>setDraft({...draft,channels:blank().channels})}>仅主渠道</button><button type="button" className="event-button" onClick={()=>setDraft({...draft,channels:publicationChannels.map(c=>c.key)})}>全渠道</button></div>
+      <h3>计划发布渠道</h3>
+      <div className="event-inline">
+        {channelPresets.map(({ label, channels }) => (
+          <button key={label} type="button" className="event-button"
+            aria-pressed={draft.channels.length === channels.length && channels.every(key => draft.channels.includes(key))}
+            onClick={() => setDraft({ ...draft, channels: [...channels] })}>
+            {label}
+          </button>
+        ))}
+      </div>
       <div className="event-inline">{publicationChannels.map(c=><label className="event-check" key={c.key}><input type="checkbox" checked={draft.channels.includes(c.key)} onChange={e=>setDraft({...draft,channels:e.target.checked?[...draft.channels,c.key]:draft.channels.filter(k=>k!==c.key)})}/>{c.name}</label>)}</div>
       <div className="event-inline"><button className="event-button event-primary" disabled={!draft.channels.length}>保存排期</button>{!!draft.id && <button className="event-button" type="button" onClick={()=>{if(confirm('取消此排期？已发布的文章不受影响。'))void save(async()=>{await request('DELETE',undefined,'?id='+draft.id);change('calendar');refresh();});}}>取消排期</button>}</div></fieldset>
     </form>}

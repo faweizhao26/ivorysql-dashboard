@@ -38,6 +38,10 @@ const typeColors: Record<string, string> = {
   default: 'bg-indigo-500/15 text-indigo-400 border border-indigo-500/30'
 };
 
+export function formatTimelineDate(date: string) {
+  return date.includes('T') || date.includes(':') ? format(parseISO(date), 'MM/dd HH:mm') : date;
+}
+
 export function ActivityTimeline({ events, title = '社区动态' }: ActivityTimelineProps) {
   if (!events || events.length === 0) {
     return (
@@ -72,10 +76,7 @@ export function ActivityTimeline({ events, title = '社区动态' }: ActivityTim
                   {event.source}
                 </span>
                 <span className="text-xs text-muted tabular-nums">
-                  {event.date.includes('T') || event.date.includes(':')
-                    ? format(parseISO(event.date), 'MM/dd HH:mm')
-                    : event.date
-                  }
+                  {formatTimelineDate(event.date)}
                 </span>
               </div>
               <a
