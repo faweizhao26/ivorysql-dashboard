@@ -1,6 +1,6 @@
 # IvorySQL 社区运营看板
 
-[打开看板](https://ivorysql-dashboard.vercel.app/) · [功能导航](#功能导航) · [统计口径](#统计口径) · [数据更新](#数据更新) · [本地运行](#本地运行) · [部署到-vercel](#部署到-vercel)
+[打开看板](https://ivorysql-dashboard.vercel.app/) · [功能导航](#功能导航) · [统计口径](#统计口径) · [数据更新](#数据更新) · [Fork 指南](#fork-指南) · [本地运行](#本地运行) · [部署到-vercel](#部署到-vercel)
 
 IvorySQL 社区团队用这套看板安排内容发布和活动，记录布道者贡献，跟踪 GitHub、社媒和下载数据，并生成月度、季度和年度运营报告。看板需要密码登录，支持浅色和深色主题。
 
@@ -105,23 +105,39 @@ IvorySQL 社区团队用这套看板安排内容发布和活动，记录布道�
 - **「数据更新」与「自动采集」是两件事。** 手动补录能更新文章数据，但不会把一次失败的采集改成成功。排查时先看内容页的数据更新时间，再到「后台 → 同步状态」查看最近运行、读写数量和失败原因。
 - 下载页独立展示 GitHub 和 Docker Hub 的来源状态。某一来源请求失败时，页面会标明是否使用了历史统计。
 
+## Fork 指南
+
+欢迎 [Fork 本仓库](https://github.com/faweizhao26/ivorysql-dashboard/fork)，改成自己社区的运营看板。下面是从 IvorySQL 切换到其他社区时需要调整的地方。
+
+1. **独立部署。** 克隆自己的 Fork，按[本地运行](#本地运行)配置独立数据库、密码和令牌。Fork 不会复制线上数据库或 Vercel 环境变量。
+2. **更换品牌。** 从[站点标题](src/app/layout.tsx)、[导航与标识](src/components/AppShell.tsx)和[首页](src/app/page.tsx)开始。搜索 `IvorySQL`，检查报告、导出文件名、积分规则和 README 中的站点链接。
+3. **切换数据源。** `GITHUB_REPO` 只切换 GitHub 主仓库。部署前按下表检查其他来源，并从 [vercel.json](vercel.json) 移除不需要的定时任务。作者 ID 留空会使用原账号，不会关闭采集。
+4. **核对统计规则。** 根据社区的运营起始年份和制度，调整[贡献者快照起始年份](src/lib/contributor-activity.ts)、[年度统计](src/lib/github-sync.ts)、[积分规则](src/lib/evangelist-rules.ts)和[排期渠道预设](src/components/PublicationCalendar.tsx)。
+
+| 数据源 | 修改位置 |
+| --- | --- |
+| GitHub 仓库与 Release | 设置 `GITHUB_REPO=组织名/仓库名` 和自己的 `GITHUB_TOKEN` |
+| Docker Hub | 修改[下载统计](src/lib/download-stats.ts)中的镜像命名空间 |
+| ITPUB、墨天轮 | 设置 `ITPUB_USER_ID`、`MODB_USER_ID` |
+| CSDN、博客园 | 修改 [CSDN](src/app/api/csdn/sync/route.ts) 和 [博客园](src/app/api/cnblogs/sync/route.ts) 的默认用户名 |
+| 官网活动 | 在[活动同步模块](src/lib/ivorysql-events-sync.ts)中适配官网地址、域名校验、页面解析和历史链接匹配 |
+
+如需手动使用[浏览器采集脚本](scripts/sync-ego-content.mjs)，先修改本机项目路径，并配置自己的 `EGO_DASHBOARD_BASE`、`EGO_TASK_SPACE_ID` 和 `EGO_TASK_SPACE_NAME`。脚本默认目标是 IvorySQL 正式站。
+
 ## 本地运行
 
 推荐使用 Node.js 22、npm 和独立的 PostgreSQL 开发数据库。首次数据库查询会[初始化表和索引](src/lib/db/client.ts)，连接用户需要相应的建表、修改表及读写权限。
+
+以下命令以原仓库为例。使用 Fork 时，将克隆地址替换为自己的仓库地址。
 
 ```bash
 git clone https://github.com/faweizhao26/ivorysql-dashboard.git
 cd ivorysql-dashboard
 npm ci
+cp -n .env.example .env.local
 ```
 
-在项目根目录创建 `.env.local`。以下为占位示例，请替换连接串和密码。使用不支持 TLS 的本地 PostgreSQL 时，连接串可加 `?sslmode=disable`。
-
-```dotenv
-DATABASE_URL=postgresql://USER:PASSWORD@localhost:5432/ivorysql?sslmode=disable
-ACCESS_PASSWORD=replace-with-evangelist-password
-ADMIN_PASSWORD=replace-with-admin-password
-```
+在项目根目录的 `.env.local` 中填写 `DATABASE_URL`、`ACCESS_PASSWORD` 和 `ADMIN_PASSWORD`。完整配置见 [.env.example](.env.example)。仅当本地 PostgreSQL 不支持 TLS 时，在本地连接串末尾加 `?sslmode=disable`。
 
 ```bash
 npm run dev
@@ -177,4 +193,6 @@ npm run build
 
 ## License
 
-MIT
+Copyright (c) 2026 faweizhao26
+
+本项目采用 [MIT License](LICENSE)。欢迎复制、修改、分发和商用。分发软件副本或其实质性部分时，请保留原版权声明和许可声明。代码许可不授予 IvorySQL 商标使用权或线上运营数据的访问权限。
