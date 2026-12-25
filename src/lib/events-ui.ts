@@ -1,9 +1,17 @@
-export const EVENT_TYPES = [
-  { value: 'conference', label: '技术大会' }, { value: 'meetup', label: '线下聚会' },
-  { value: 'webinar', label: '线上直播' }, { value: 'workshop', label: '工作坊' },
-  { value: 'hackathon', label: '黑客马拉松' }, { value: 'other', label: '其他' },
-  { value: 'campus', label: '校园行' }, { value: 'campaign', label: '运营活动' },
+// Keep persisted keys stable for existing records, filters and task templates.
+export const OFFICIAL_EVENT_TYPES = [
+  { value: 'campus', label: '校园行', aliases: ['Campus Tour'] },
+  { value: 'hackathon', label: '赛事挑战', aliases: ['Competition'] },
+  { value: 'conference', label: '大会', aliases: ['Summit'] },
+  { value: 'meetup', label: '技术交流', aliases: [] },
+  { value: 'campaign', label: '社区计划', aliases: ['Program'] },
+  { value: 'webinar', label: '技术直播', aliases: [] },
 ];
+export const LOCAL_EVENT_TYPES = [
+  { value: 'workshop', label: '工作坊', aliases: [] },
+  { value: 'other', label: '其他', aliases: [] },
+];
+export const EVENT_TYPES = [...OFFICIAL_EVENT_TYPES, ...LOCAL_EVENT_TYPES];
 export const MATERIAL_LABELS: Record<string, string> = {
   poster: '海报', photo: '照片', ppt: 'PPT', video: '视频', article: '文章', other: '其他资料',
 };

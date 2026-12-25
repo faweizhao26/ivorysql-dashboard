@@ -2,10 +2,18 @@
 import { useEffect, useState } from 'react';
 import { Plus, Save, Trash2, X } from 'lucide-react';
 import type { ActivityEventParsed } from '@/lib/db';
-import { EVENT_TYPES } from '@/lib/events-ui';
+import { EVENT_TYPES, LOCAL_EVENT_TYPES, OFFICIAL_EVENT_TYPES } from '@/lib/events-ui';
 import { defaultWorkspace, DEFAULT_TASK_TEMPLATES, EVENT_STAGES, readWorkspace, eventProgress, type EventWorkspace } from '@/lib/event-workspace';
 import { getBeijingDate } from '@/lib/date';
 import EventMaterialEditor from '@/components/admin/EventMaterialEditor';
+
+export function EventTypeOptions() {
+  const option = (t: { value: string; label: string }) => <option key={t.value} value={t.value}>{t.label}</option>;
+  return <>
+    <optgroup label="官网活动类型">{OFFICIAL_EVENT_TYPES.map(option)}</optgroup>
+    <optgroup label="看板补充类型">{LOCAL_EVENT_TYPES.map(option)}</optgroup>
+  </>;
+}
 
 export const newEvent = (): ActivityEventParsed => ({ event_name: '', event_date: '', event_type: 'meetup', participants: 0, registrations: 0, online_viewers: 0, collected_data: { workspace: defaultWorkspace() } });
 export function EventForm({ initial, onSaved, onCancel, onDirtyChange }: { initial: ActivityEventParsed; onSaved: (id?: number) => void; onCancel: () => void; onDirtyChange?: (dirty: boolean) => void }) {
@@ -42,7 +50,11 @@ export function EventForm({ initial, onSaved, onCancel, onDirtyChange }: { initi
     {tab === 'materials' ? draft.id ? <EventMaterialEditor eventId={draft.id} onDirtyChange={setMaterialDirty} /> : <p className="event-empty">保存活动后可添加网盘资料</p> : <form onSubmit={save}>
       {tab === 'basic' && <>
         <div className="event-fields"><label className="event-field event-full">活动名称<input required maxLength={300} value={draft.event_name} onChange={e => setDraft(d => ({ ...d, event_name: e.target.value }))} /></label>
-          <label className="event-field">活动类别<select value={draft.event_type} onChange={e => setDraft(d => ({ ...d, event_type: e.target.value }))}>{EVENT_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}</select></label>
+          <label className="event-field">活动类别<select value={draft.event_type} onChange={e => {
+            const type = e.target.value;
+            setDraft(d => ({ ...d, event_type: type }));
+            if (templateText === null && templates[type]) setTemplateKey(type);
+          }}><EventTypeOptions /></select></label>
           <label className="event-field">筹备阶段<select value={workspace.status} onChange={e => update('status', e.target.value as EventWorkspace['status'])}>{Object.entries(EVENT_STAGES).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></label>
           <label className="event-field">活动形式<select value={workspace.format} onChange={e => update('format', e.target.value)}><option value="">未设置</option>{['线上', '线下', '混合'].map(t => <option key={t}>{t}</option>)}</select></label>
           <label className="event-field">主办／参与<select value={workspace.role} onChange={e => update('role', e.target.value)}><option value="">未设置</option>{['主办', '参与', '协办'].map(t => <option key={t}>{t}</option>)}</select></label>

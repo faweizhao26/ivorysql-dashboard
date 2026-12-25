@@ -1,10 +1,13 @@
 import { load } from 'cheerio';
 import { withDbTransaction } from './db';
+import { EVENT_TYPES } from './events-ui';
 import type { ActivityMaterialInput } from './material-validation';
 
 export const OFFICIAL_EVENTS_URL = 'https://ivorysql.org/zh/community/events';
 const ORIGIN = 'https://ivorysql.org';
-const TYPE_MAP: Record<string, string> = { conference: 'conference', summit: 'conference', meetup: 'meetup', webinar: 'webinar', workshop: 'workshop', hackathon: 'hackathon' };
+const typeMap = new Map(EVENT_TYPES.flatMap(({ value, label, aliases }) =>
+  [value, label, ...aliases].map(name => [name.toLowerCase(), value] as const)
+));
 export interface OfficialEvent {
   event_name: string; event_date: string; event_type: string; description: string; location: string; source_url: string;
 }
@@ -45,11 +48,14 @@ export function parseOfficialEventList(html: string): { events: OfficialEvent[];
     const name = card.find('h2,h3,h4').first().text().trim();
     const date = parseDate(card.text());
     if (!source || !name || !date) return;
-    const spans = card.find('span').map((_, span) => $(span).text().trim()).get();
-    const type = spans.find(value => TYPE_MAP[value.toLowerCase()]);
+    // The category badge follows the date, location and Online/Offline metadata.
+    const badge = card.find('span.rounded-full.border').last();
+    const label = (badge.length ? badge : card.find('span').last()).text().trim();
+    const type = typeMap.get(label.toLowerCase());
+    if (!type) throw new Error(`官网活动类型无法识别：${label || '缺少标签'}（${source}）`);
     const metadata = card.find('span,div').filter((_, el) => $(el).children('svg').length > 0).map((_, el) => $(el).text().trim()).get();
     const location = metadata.find(value => !parseDate(value) && !['Online', 'Offline', '查看详情'].includes(value)) || '';
-    found.set(source, { event_name: name, event_date: date, event_type: TYPE_MAP[type?.toLowerCase() || ''] || 'other', location, description: card.find('p').first().text().trim(), source_url: source });
+    found.set(source, { event_name: name, event_date: date, event_type: type, location, description: card.find('p').first().text().trim(), source_url: source });
   });
   if (!found.size) throw new Error('No official events parsed; existing records were not changed');
   const next = $('a[rel="next"]').first().attr('href');
@@ -100,7 +106,7 @@ export async function persistOfficialEvent(event: OfficialEvent, materials: Offi
     const slug = event.source_url.split('/').at(-1)!;
     const existing = await client.query(`SELECT * FROM activity_events
       WHERE source_url = $1 OR (url ~ $2) OR (url IS NULL AND event_name = $3 AND event_date = $4)
-      ORDER BY (event_date = $4) DESC, id ASC LIMIT 1 FOR UPDATE`,
+      ORDER BY (source_url = $1) DESC NULLS LAST, (event_date = $4) DESC, id ASC LIMIT 1 FOR UPDATE`,
     [event.source_url, `^https?://(www\\.)?ivorysql\\.org/(zh-cn/events|zh/community/events)/${slug}/?$`, event.event_name, event.event_date]);
     let id: number;
     let written = 0;

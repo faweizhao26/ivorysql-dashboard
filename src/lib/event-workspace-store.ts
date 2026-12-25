@@ -1,6 +1,7 @@
 import { withDbTransaction, type ActivityEventParsed } from './db';
 import { DEFAULT_TASK_TEMPLATES, readWorkspace, validateWorkspace, validateTasks, type EventPromotion } from './event-workspace';
 import { isArticleDate } from './content-values.mjs';
+import { EVENT_TYPES } from './events-ui';
 
 export class EventConflict extends Error {}
 export class EventNotFound extends Error {}
@@ -36,7 +37,8 @@ export async function writeWorkspaceEvent(input: Record<string, unknown>, id?: n
     const base = { ...old, ...input };
     const name = string(base.event_name, 300); if (!name) throw new RangeError('请填写活动名称');
     const eventDate = string(base.event_date ?? '', 10); if (eventDate && !isArticleDate(eventDate)) throw new RangeError('活动日期无效');
-    const type = string(base.event_type, 40); if (!['conference', 'meetup', 'webinar', 'workshop', 'hackathon', 'campus', 'campaign', 'other'].includes(type)) throw new RangeError('活动类型无效');
+    const type = string(base.event_type, 40);
+    if (!EVENT_TYPES.some(t => t.value === type)) throw new RangeError('活动类型无效');
     const previousData = collectedData(old?.collected_data);
     const incomingData = input.collected_data && typeof input.collected_data === 'object' && !Array.isArray(input.collected_data) ? input.collected_data as Record<string, unknown> : {};
     const data = { ...previousData, ...incomingData };

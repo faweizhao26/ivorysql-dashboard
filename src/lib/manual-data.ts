@@ -1,3 +1,5 @@
+import { EVENT_TYPES } from './events-ui';
+
 export type DataCategory = 'social' | 'article' | 'activity';
 
 export const MAX_STATS_VALUE = 2147483647;
@@ -23,11 +25,7 @@ export const platforms = {
     { value: 'cnblogs', label: '博客园' },
     { value: 'wechat', label: '公众号' },
   ],
-  activity: [
-    { value: 'conference', label: '技术大会' },
-    { value: 'meetup', label: '线下活动' },
-    { value: 'webinar', label: '线上活动' },
-  ],
+  activity: EVENT_TYPES,
 } as const;
 
 // These values are also the only statistics column names allowed in a manual write.
@@ -63,7 +61,7 @@ export function isDataCategory(value: unknown): value is DataCategory {
 }
 
 export function getManualSelection(category: DataCategory): { category: DataCategory; platform: string; metric: string } {
-  return { category, platform: platforms[category][0].value, metric: metricsByCategory[category][0].value };
+  return { category, platform: category === 'activity' ? 'conference' : platforms[category][0].value, metric: metricsByCategory[category][0].value };
 }
 
 export function buildManualWrite(input: unknown): { text: string; values: unknown[] } {
