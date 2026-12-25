@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { RefreshCw } from 'lucide-react';
+import { Check, RefreshCw, X } from 'lucide-react';
 import { ContentPlatformCards } from '@/components/ContentPlatformCards';
 import { ContentDateFilter } from '@/components/ContentDateFilter';
 import { PublicationCalendar } from '@/components/PublicationCalendar';
@@ -59,7 +59,9 @@ function ContentPageContent({ dateRange }: { dateRange?: ArticleDateRange }) {
   const { accessLevel } = useAuth();
   const isAdmin = accessLevel === 'admin';
   const searchParams = useSearchParams();
-  const selectedPlatform = resolveContentPlatform(searchParams.get('platform'));
+  const explicitPlatform = searchParams.get('platform');
+  const selectedPlatform = resolveContentPlatform(explicitPlatform);
+  const missingViewsOnly = searchParams.get('missingViews') === '1' || searchParams.get('missingViews') === 'true';
   const { overview, loading, error: summaryError, refresh: loadSummaries } = useContentOverview(dateRange);
   const start = dateRange?.start;
   const end = dateRange?.end;
@@ -70,13 +72,37 @@ function ContentPageContent({ dateRange }: { dateRange?: ArticleDateRange }) {
   const [category, setCategory] = useState('');
   const [listLoading, setListLoading] = useState(false);
   const [editingArticle, setEditingArticle] = useState<ArticleDetail | null>(null);
+  const [quickEditId, setQuickEditId] = useState<number | null>(null);
+  const [quickEditViews, setQuickEditViews] = useState('');
   const [listError, setListError] = useState('');
   const [writeError, setWriteError] = useState('');
   const [saving, setSaving] = useState(false);
   const [listVersion, setListVersion] = useState(0);
   const articleController = useRef<AbortController | null>(null);
   const mutationPending = useRef(false);
+  const autoSelectedMissingRef = useRef(false);
   const pageSize = 10;
+
+  const totalMissingAcrossPlatforms = (overview?.platforms || []).reduce(
+    (sum, p) => sum + (p.missing_views || 0),
+    0,
+  );
+
+  // When arriving from Reports health check (?missingViews=1 without ?platform=...), jump to the first platform that has missing views
+  useEffect(() => {
+    if (!missingViewsOnly || explicitPlatform || autoSelectedMissingRef.current || !overview?.platforms?.length) return;
+    autoSelectedMissingRef.current = true;
+    const currentSummary = overview.platforms.find(p => p.platform === selectedPlatform);
+    if ((currentSummary?.missing_views || 0) > 0) return;
+    const firstWithMissing = CONTENT_PLATFORMS.find(
+      cp => (overview.platforms.find(p => p.platform === cp.key)?.missing_views || 0) > 0,
+    );
+    if (firstWithMissing) {
+      const query = new URLSearchParams(searchParams.toString());
+      query.set('platform', firstWithMissing.key);
+      window.history.replaceState(null, '', `/content?${query}`);
+    }
+  }, [missingViewsOnly, explicitPlatform, overview, selectedPlatform, searchParams]);
 
   function selectPlatform(platform: ContentPlatformKey) {
     const query = new URLSearchParams(searchParams.toString());
@@ -85,8 +111,18 @@ function ContentPageContent({ dateRange }: { dateRange?: ArticleDateRange }) {
     window.history.pushState(null, '', `/content?${query}`);
   }
 
+  function toggleMissingViews(next: boolean) {
+    const query = new URLSearchParams(searchParams.toString());
+    if (next) query.set('missingViews', '1');
+    else query.delete('missingViews');
+    setPage(1);
+    setQuickEditId(null);
+    window.history.pushState(null, '', `/content${query.size ? `?${query}` : ''}`);
+  }
+
   useEffect(() => {
     setPage(1);
+    setQuickEditId(null);
   }, [selectedPlatform]);
 
   useEffect(() => {
@@ -108,6 +144,7 @@ function ContentPageContent({ dateRange }: { dateRange?: ArticleDateRange }) {
     if (start && end) { query.set('start', start); query.set('end', end); }
     if (search.trim()) query.set('search', search.trim());
     if (category) query.set('category', category);
+    if (missingViewsOnly) query.set('missingViews', '1');
     try {
       const response = await fetch(`/api/content/articles?${query}`, { credentials: 'include', signal: controller.signal });
       if (!response.ok) throw new Error('Failed to load articles');
@@ -122,7 +159,7 @@ function ContentPageContent({ dateRange }: { dateRange?: ArticleDateRange }) {
     } finally {
       if (!controller.signal.aborted) setListLoading(false);
     }
-  }, [selectedPlatform, page, search, category, start, end]);
+  }, [selectedPlatform, page, search, category, missingViewsOnly, start, end]);
 
   useEffect(() => {
     setListLoading(true);
@@ -161,6 +198,42 @@ function ContentPageContent({ dateRange }: { dateRange?: ArticleDateRange }) {
       await loadSummaries();
     } catch (error) { setWriteError(error instanceof Error ? error.message : '文章保存失败，请重试'); }
     finally { mutationPending.current = false; setSaving(false); }
+  }
+
+  async function saveQuickViews(article: ArticleDetail) {
+    if (!article.id || mutationPending.current) return;
+    const trimmed = quickEditViews.trim();
+    const parsed = Number(trimmed);
+    if (trimmed === '' || !Number.isInteger(parsed) || parsed < 0 || parsed > 2147483647) {
+      setWriteError('阅读量必须为 0 到 2147483647 之间的整数');
+      return;
+    }
+    mutationPending.current = true; setSaving(true); setWriteError('');
+    try {
+      const response = await fetch('/api/articles', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: article.id,
+          article_title: article.article_title,
+          content_category: article.content_category,
+          content_source: article.content_source,
+          views: parsed,
+        }),
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.error || '阅读量保存失败，请重试');
+      }
+      setQuickEditId(null);
+      setQuickEditViews('');
+      setListVersion(version => version + 1);
+      await loadSummaries();
+    } catch (error) {
+      setWriteError(error instanceof Error ? error.message : '阅读量保存失败，请重试');
+    } finally {
+      mutationPending.current = false; setSaving(false);
+    }
   }
 
   async function deleteArticle(article: ArticleDetail) {
@@ -209,7 +282,19 @@ function ContentPageContent({ dateRange }: { dateRange?: ArticleDateRange }) {
             <h2 className="text-lg font-semibold text-slate-100">{selectedName} 文章</h2>
             <p className="text-sm text-slate-500">共 {listLoading || listError ? '-' : total.toLocaleString()} 篇</p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              aria-pressed={missingViewsOnly}
+              onClick={() => toggleMissingViews(!missingViewsOnly)}
+              className={`px-3 py-2 rounded-lg border text-sm transition-colors ${
+                missingViewsOnly
+                  ? 'border-amber-500/60 bg-amber-500/15 text-amber-300 font-medium'
+                  : 'border-slate-600 bg-slate-900 text-slate-300 hover:bg-slate-800'
+              }`}
+            >
+              仅看缺阅读量{totalMissingAcrossPlatforms > 0 ? `（全站 ${totalMissingAcrossPlatforms}）` : ''}
+            </button>
             <input value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} placeholder="搜索标题" className="w-44 px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-sm text-slate-200" />
             <select value={category} onChange={event => { setCategory(event.target.value); setPage(1); }} className="px-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-sm text-slate-200">
               <option value="">全部分类</option>{categories.map(item => <option key={item}>{item}</option>)}
@@ -238,7 +323,72 @@ function ContentPageContent({ dateRange }: { dateRange?: ArticleDateRange }) {
                     )}
                   </td>
                   <td className="px-4 py-3 text-slate-400">{article.content_category || '-'}</td><td className="px-4 py-3 text-slate-400">{article.content_source || '-'}</td>
-                  <td className="px-4 py-3 text-right text-slate-200">{formatArticleMetric(article.views)}</td>
+                  <td className="px-4 py-3 text-right text-slate-200">
+                    {isAdmin && article.id && quickEditId === article.id ? (
+                      <div className="inline-flex items-center justify-end gap-1">
+                        <input
+                          type="number"
+                          min={0}
+                          max={2147483647}
+                          step={1}
+                          autoFocus
+                          aria-label="快捷录入阅读量"
+                          value={quickEditViews}
+                          disabled={saving}
+                          onChange={e => setQuickEditViews(e.target.value)}
+                          onKeyDown={e => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              void saveQuickViews(article);
+                            } else if (e.key === 'Escape' && !saving) {
+                              setQuickEditId(null);
+                            }
+                          }}
+                          className="w-24 rounded border border-indigo-500 bg-slate-900 px-2 py-1 text-right tabular-nums text-xs text-slate-100"
+                        />
+                        <button
+                          type="button"
+                          disabled={saving}
+                          title="保存阅读量"
+                          aria-label="保存阅读量"
+                          onClick={() => void saveQuickViews(article)}
+                          className="rounded p-1 text-emerald-400 hover:bg-emerald-500/15"
+                        >
+                          <Check size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={saving}
+                          title="取消"
+                          aria-label="取消快捷录入"
+                          onClick={() => setQuickEditId(null)}
+                          className="rounded p-1 text-slate-400 hover:bg-slate-700/50"
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+                    ) : isAdmin && article.id ? (
+                      <button
+                        type="button"
+                        disabled={saving}
+                        title="点击直接填写或修改阅读量"
+                        onClick={() => {
+                          setWriteError('');
+                          setQuickEditId(article.id!);
+                          setQuickEditViews(article.views != null ? String(article.views) : '');
+                        }}
+                        className={
+                          article.views === null
+                            ? 'rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-300 hover:bg-amber-500/20'
+                            : 'tabular-nums hover:text-indigo-400 hover:underline'
+                        }
+                      >
+                        {article.views === null ? '点击补录' : formatArticleMetric(article.views)}
+                      </button>
+                    ) : (
+                      formatArticleMetric(article.views)
+                    )}
+                  </td>
                   {isAdmin && <td className="px-4 py-3"><button disabled={saving} onClick={() => { setWriteError(''); setEditingArticle({ ...article }); }} className="mr-3 text-indigo-400">编辑</button><button disabled={saving} onClick={() => deleteArticle(article)} className="text-red-400">删除</button></td>}
                 </tr>
               ))}

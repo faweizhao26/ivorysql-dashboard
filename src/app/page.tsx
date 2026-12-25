@@ -16,6 +16,8 @@ import { ContentPlatformCards } from '@/components/ContentPlatformCards';
 import { useContentOverview } from '@/lib/use-content-overview';
 import { contentDateQuery, contentOverviewExportRows, type ContentOverview } from '@/lib/content-overview';
 import type { ArticleDateRange } from '@/lib/article-query';
+import type { SocialPlatformMetric } from '@/lib/social-metrics';
+import type { ContributorTrendSeries } from '@/app/api/dashboard/route';
 
 type FreshnessMap = Record<string, DataSlice<unknown>>;
 
@@ -55,7 +57,27 @@ interface DashboardData {
     platform: string;
     followers: number;
     views: number;
+    date?: string;
   }>;
+  socialMetrics?: Record<string, SocialPlatformMetric>;
+  homeTrends?: {
+    githubTitle: string;
+    githubHistory: Array<{
+      date: string;
+      stars: number;
+      forks: number;
+      contributors: number;
+    }>;
+    contributorTrend: ContributorTrendSeries;
+    recentEvents: Array<{
+      date: string;
+      source: string;
+      title: string;
+      description: string;
+      url: string;
+      event_type: string;
+    }>;
+  };
   articles: Array<{
     platform: string;
     article_count: number;
@@ -118,7 +140,7 @@ export default function HomePage() {
       setPrevious(null);
       setComparisonError(null);
       try {
-        const result = await fetchMetricPeriods<DashboardData>('/api/dashboard', dateRange,
+        const result = await fetchMetricPeriods<DashboardData>('/api/dashboard?include=homeTrends', dateRange,
           comparison?.enabled ? comparison.customRange : undefined, controller.signal);
         if (controller.signal.aborted) return;
         setData(result.current);
@@ -148,8 +170,18 @@ export default function HomePage() {
   const social = visible?.social || [];
   const events = visible?.events || [];
 
-  const githubHistory = github?.history || [];
-  const contributorHistory = contributors?.history || [];
+  const currentPeriod = `${dateRange.start} ~ ${dateRange.end}`;
+  const githubHistory = visible?.homeTrends?.githubHistory ?? github?.history ?? [];
+  const githubChartTitle = visible?.homeTrends?.githubTitle ?? `Stars 趋势 (${currentPeriod})`;
+  const contributorTrend = visible?.homeTrends?.contributorTrend;
+  const contributorChartData = contributorTrend
+    ? contributorTrend.points.map(pt => ({ date: pt.date, cumulative: pt.cumulative }))
+    : (contributors?.history || []).map(h => ({ date: h.date, cumulative: h.cumulative_2026 }));
+  const contributorChartTitle = contributorTrend?.title ?? `${dateRange.end.slice(0, 4)} 累计新增贡献者趋势 (${currentPeriod})`;
+  const contributorSeriesLabel = contributorTrend?.seriesLabel ?? `${dateRange.end.slice(0, 4)} 累计新增`;
+  const recentFallbackEvents = isSingleDay && events.length === 0 ? (visible?.homeTrends?.recentEvents || []) : [];
+  const timelineEvents = events.length > 0 ? events : recentFallbackEvents;
+  const timelineTitle = isSingleDay && events.length === 0 && recentFallbackEvents.length > 0 ? '最新动态（近 7 天）' : '最新动态';
 
   const latestGitHub = github?.latest;
   const displayDate = isSingleDay ? dateRange.start : null;
@@ -166,7 +198,6 @@ export default function HomePage() {
     .sort()
     .at(-1) ?? null;
 
-  const currentPeriod = `${dateRange.start} ~ ${dateRange.end}`;
   let comparePeriod = '';
   if (comparison?.enabled && comparison.customRange) {
     comparePeriod = `${comparison.customRange.start} ~ ${comparison.customRange.end}`;
@@ -258,8 +289,8 @@ export default function HomePage() {
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
           <div className="animate-fade-in stagger-1"><ComparisonStatCard title="GitHub Stars" current={latestGitHub?.stars ?? '-'} previous={previousGitHub?.stars} change={metricChange(latestGitHub?.stars, previousGitHub?.stars)} periodLabel={periodLabel} icon={<Star size={18} aria-hidden="true" />} /></div>
           <div className="animate-fade-in stagger-2"><ComparisonStatCard title="GitHub Forks" current={latestGitHub?.forks ?? '-'} previous={previousGitHub?.forks} change={metricChange(latestGitHub?.forks, previousGitHub?.forks)} periodLabel={periodLabel} icon={<GitFork size={18} aria-hidden="true" />} /></div>
-          <div className="animate-fade-in stagger-3"><ComparisonStatCard title="公众号关注" current={socialData.wechat?.followers ?? '-'} previous={comparableSocial('wechat')?.followers} change={metricChange(socialData.wechat?.followers, comparableSocial('wechat')?.followers)} periodLabel={periodLabel} icon={<MessageCircle size={18} aria-hidden="true" />} /></div>
-          <div className="animate-fade-in stagger-4"><ComparisonStatCard title="Twitter 粉丝" current={socialData.twitter?.followers ?? '-'} previous={comparableSocial('twitter')?.followers} change={metricChange(socialData.twitter?.followers, comparableSocial('twitter')?.followers)} periodLabel={periodLabel} icon={<AtSign size={18} aria-hidden="true" />} /></div>
+          <div className="animate-fade-in stagger-3"><ComparisonStatCard title="公众号关注" current={visible?.socialMetrics?.wechat?.followers ?? socialData.wechat?.followers ?? '-'} previous={comparableSocial('wechat')?.followers} change={metricChange(visible?.socialMetrics?.wechat?.followers ?? socialData.wechat?.followers, comparableSocial('wechat')?.followers)} periodLabel={periodLabel} icon={<MessageCircle size={18} aria-hidden="true" />} /></div>
+          <div className="animate-fade-in stagger-4"><ComparisonStatCard title="Twitter 粉丝" current={visible?.socialMetrics?.twitter?.followers ?? socialData.twitter?.followers ?? '-'} previous={comparableSocial('twitter')?.followers} change={metricChange(visible?.socialMetrics?.twitter?.followers ?? socialData.twitter?.followers, comparableSocial('twitter')?.followers)} periodLabel={periodLabel} icon={<AtSign size={18} aria-hidden="true" />} /></div>
           <div className="animate-fade-in stagger-5"><ComparisonStatCard title="贡献者数" current={currentContributors ?? '-'} previous={previousContributors} change={metricChange(currentContributors, previousContributors)} periodLabel={periodLabel} icon={<Users size={18} aria-hidden="true" />} /></div>
         </div>
       </div>
@@ -267,41 +298,48 @@ export default function HomePage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {githubHistory.length > 0 && (
           <TrendChart
-            title={`Stars 趋势 (${currentPeriod})`}
+            title={githubChartTitle}
             data={githubHistory.map(h => ({ date: h.date, stars: h.stars, forks: h.forks }))}
             dataKey="stars"
             seriesLabel="Stars"
             color="#6366F1"
           />
         )}
-        {contributorHistory.length > 0 && (
+        {contributorChartData.length > 0 && (
           <TrendChart
-            title={`2026 累计新增贡献者趋势 (${currentPeriod})`}
-            data={contributorHistory.map(h => ({ date: h.date, cumulative: h.cumulative_2026 }))}
+            title={contributorChartTitle}
+            data={contributorChartData}
             dataKey="cumulative"
-            seriesLabel="2026 累计新增"
+            seriesLabel={contributorSeriesLabel}
             color="#A855F7"
           />
         )}
       </div>
 
       <div>
-        <h2 className="text-lg font-semibold text-primary mb-4">社交媒体</h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
+          <h2 className="text-lg font-semibold text-primary">社交媒体</h2>
+          <Link href="/social" className="inline-flex items-center gap-1 text-sm text-indigo-300">查看净增详情<ArrowRight size={16} /></Link>
+        </div>
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
-          {Object.entries(socialPlatforms).map(([key, { name }]) => (
-            <div key={key} className="space-y-1">
-              <PlatformCard
-                name={name}
-                platform={key}
-                followers={socialData[key]?.followers}
-                views={socialData[key]?.views}
-                change={metricChange(socialData[key]?.followers, comparableSocial(key)?.followers)}
-                changePeriod={periodLabel}
-              />
-              <p className="px-1 text-xs text-slate-500">{formatFreshnessLabel(visible?.freshness?.social[key])}</p>
-              {!loading && comparison?.enabled && <p className="px-1 text-xs text-slate-500">对比期：{formatFreshnessLabel(previous?.freshness?.social[key])}</p>}
-            </div>
-          ))}
+          {Object.entries(socialPlatforms).map(([key, { name }]) => {
+            const metric = visible?.socialMetrics?.[key];
+            const currentFollowers = metric ? metric.followers : (socialData[key]?.followers ?? null);
+            return (
+              <div key={key} className="space-y-1">
+                <PlatformCard
+                  name={name}
+                  platform={key}
+                  followers={currentFollowers}
+                  netNew={!isSingleDay ? (metric?.net_new_followers ?? null) : undefined}
+                  change={metricChange(currentFollowers ?? undefined, comparableSocial(key)?.followers)}
+                  changePeriod={periodLabel}
+                />
+                <p className="px-1 text-xs text-slate-500">{formatFreshnessLabel(visible?.freshness?.social[key])}</p>
+                {!loading && comparison?.enabled && <p className="px-1 text-xs text-slate-500">对比期：{formatFreshnessLabel(previous?.freshness?.social[key])}</p>}
+              </div>
+            );
+          })}
         </div>
       </div>
 
@@ -316,7 +354,7 @@ export default function HomePage() {
       </section>
 
       <div>
-        <ActivityTimeline events={events} title="最新动态" />
+        <ActivityTimeline events={timelineEvents} title={timelineTitle} />
       </div>
     </div>
   );
@@ -334,8 +372,17 @@ function exportDashboardData(data: DashboardData | null, period: string, content
     rows.push({ 指标: '主仓库贡献者统计', '代码贡献者': data.contributors.latest.main_repo_code_contributors ?? data.github.latest?.contributors ?? 0, 时间段: period });
   }
 
-  data.social.forEach(s => {
-    rows.push({ 指标: '社交媒体', 平台: s.platform, 数据日期: (s as { date?: string }).date || '', 粉丝: s.followers, 阅读: s.views, 时间段: period });
+  Object.entries(socialPlatforms).forEach(([key, { name }]) => {
+    const metric = data.socialMetrics?.[key];
+    const fallback = data.social.find(s => s.platform === key);
+    rows.push({
+      指标: '社交媒体',
+      平台: name,
+      数据日期: metric?.as_of || fallback?.date || '',
+      粉丝: metric?.followers ?? fallback?.followers ?? '',
+      净增粉丝: metric?.net_new_followers ?? '',
+      时间段: period,
+    });
   });
 
   rows.push(...contentOverviewExportRows(contentOverview?.platforms || [], dateRange));
@@ -344,12 +391,22 @@ function exportDashboardData(data: DashboardData | null, period: string, content
     rows.push({ 指标: '活动动态', 日期: e.date, 来源: e.source, 标题: e.title, 描述: e.description, 链接: e.url, 类型: e.event_type, 时间段: period });
   });
 
-  if (data.github.history.length > 0) {
-    rows.push(...data.github.history.map(h => ({ 指标: 'GitHub 历史', 日期: h.date, Stars: h.stars, Forks: h.forks, 贡献者: h.contributors, 时间段: period })));
+  const exportGithubHistory = data.homeTrends?.githubHistory ?? data.github.history;
+  if (exportGithubHistory.length > 0) {
+    rows.push(...exportGithubHistory.map(h => ({ 指标: 'GitHub 历史', 日期: h.date, Stars: h.stars, Forks: h.forks, 贡献者: h.contributors, 时间段: period })));
   }
 
-  if (data.contributors.history.length > 0) {
-    rows.push(...data.contributors.history.map(h => ({ 指标: '贡献者历史', 日期: h.date, '2026 累计': h.cumulative_2026, '每日新增': h.new_contributors_daily, 时间段: period })));
+  const exportContribTrend = data.homeTrends?.contributorTrend;
+  if (exportContribTrend && exportContribTrend.points.length > 0) {
+    rows.push(...exportContribTrend.points.map(pt => ({
+      指标: '贡献者历史',
+      日期: pt.date,
+      [exportContribTrend.seriesLabel]: pt.cumulative,
+      每日新增: pt.daily_new,
+      时间段: exportContribTrend.rangeLabel,
+    })));
+  } else if (data.contributors.history.length > 0) {
+    rows.push(...data.contributors.history.map(h => ({ 指标: '贡献者历史', 日期: h.date, 累计新增: h.cumulative_2026, 每日新增: h.new_contributors_daily, 时间段: period })));
   }
 
   downloadCSV(rows, `ivorysql-dashboard-${period.replace(/[~ ]/g, '_')}`);

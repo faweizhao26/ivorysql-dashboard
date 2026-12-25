@@ -464,7 +464,7 @@ export function buildOperationsReport(period: ReportPeriod, data: ReportSources,
       id: 'missing-reads',
       label: `${missingReads} 条本期发布记录缺少阅读量`,
       actionLabel: '去内容页补录',
-      href: `/content?start=${start}&end=${end}`,
+      href: `/content?start=${start}&end=${end}&missingViews=1`,
     });
   }
   if (archive.length > 0) {

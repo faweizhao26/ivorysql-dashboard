@@ -12,7 +12,8 @@ export async function fetchMetricPeriods<T>(
   async function load(range: MetricRange): Promise<T> {
     const params = new URLSearchParams({ start: range.start, end: range.end });
     getDataRangeParams(params);
-    const response = await fetcher(`${endpoint}?${params}`, { credentials: 'include', signal });
+    const separator = endpoint.includes('?') ? '&' : '?';
+    const response = await fetcher(`${endpoint}${separator}${params}`, { credentials: 'include', signal });
     if (!response.ok) throw new Error(`数据加载失败（HTTP ${response.status}）`);
     return response.json();
   }

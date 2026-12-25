@@ -89,14 +89,15 @@ interface PlatformCardProps {
   name: string;
   icon?: ReactNode;
   platform?: string;
-  followers?: number;
+  followers?: number | null;
+  netNew?: number | null;
   views?: number;
   articles?: number;
   change?: number;
   changePeriod?: string;
 }
 
-export function PlatformCard({ name, icon, platform, followers, views, articles, change, changePeriod }: PlatformCardProps) {
+export function PlatformCard({ name, icon, platform, followers, netNew, views, articles, change, changePeriod }: PlatformCardProps) {
   return (
     <div className="card p-5">
       <div className="flex items-center gap-3 mb-4">
@@ -111,7 +112,19 @@ export function PlatformCard({ name, icon, platform, followers, views, articles,
         {followers !== undefined && (
           <div className="flex justify-between items-center">
             <span className="text-muted">粉丝</span>
-            <span className="text-primary font-semibold tabular-nums">{followers.toLocaleString()}</span>
+            <span className="text-primary font-semibold tabular-nums">
+              {followers === null ? '—' : followers.toLocaleString()}
+            </span>
+          </div>
+        )}
+        {netNew !== undefined && (
+          <div className="flex justify-between items-center">
+            <span className="text-muted">本期净增</span>
+            <span className={`font-semibold tabular-nums ${
+              netNew === null || netNew === 0 ? 'text-secondary' : netNew > 0 ? 'text-emerald-400' : 'text-red-400'
+            }`}>
+              {netNew === null ? '—' : `${netNew > 0 ? '+' : ''}${netNew.toLocaleString()}`}
+            </span>
           </div>
         )}
         {views !== undefined && (

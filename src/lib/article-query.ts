@@ -11,6 +11,7 @@ export interface ArticleListParams {
   pageSize: number;
   search?: string;
   category?: string;
+  missingViews?: boolean;
   range?: ArticleDateRange;
 }
 
@@ -41,6 +42,16 @@ export function parseArticleListParams(searchParams: URLSearchParams): ArticleLi
   }
   const search = searchParams.get('search')?.trim().slice(0, 100) || undefined;
   const category = searchParams.get('category')?.trim().slice(0, 100) || undefined;
+  const missingViewsRaw = searchParams.get('missingViews');
+  const missingViews = missingViewsRaw === '1' || missingViewsRaw === 'true';
   const range = parseArticleDateRange(searchParams);
-  return { platform, page, pageSize, search, category, ...(range ? { range } : {}) };
+  return {
+    platform,
+    page,
+    pageSize,
+    search,
+    category,
+    ...(missingViews ? { missingViews: true } : {}),
+    ...(range ? { range } : {}),
+  };
 }

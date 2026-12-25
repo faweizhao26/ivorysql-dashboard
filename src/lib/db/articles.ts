@@ -314,6 +314,7 @@ export async function getPagedArticleDetails(options: {
   pageSize: number;
   search?: string;
   category?: string;
+  missingViews?: boolean;
   range?: ArticleDateRange;
 }): Promise<PagedArticleDetails> {
   const { conditions, values } = articleDetailFilter(options.range, options.platform);
@@ -325,6 +326,9 @@ export async function getPagedArticleDetails(options: {
   if (options.category) {
     values.push(options.category);
     conditions.push(`content_category = $${values.length}`);
+  }
+  if (options.missingViews) {
+    conditions.push('views IS NULL');
   }
   const where = conditions.join(' AND ');
   const countResult = await query(`SELECT COUNT(*)::integer AS total FROM article_details WHERE ${where}`, values);

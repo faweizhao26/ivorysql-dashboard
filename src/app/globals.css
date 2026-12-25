@@ -219,3 +219,13 @@ body:has(.app-mobile-drawer[open]) { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+@media print {
+  body { background: #ffffff !important; color: #111827 !important; font-size: 12pt; }
+  .app-sidebar, .app-header, .app-skip-link, .app-mobile-drawer, .report-no-print, .event-pagination { display: none !important; }
+  .app-workspace { margin-left: 0 !important; }
+  .app-content { max-width: 100% !important; padding: 0 !important; margin: 0 !important; }
+  .card, .report-chart-block { background: #ffffff !important; border-color: #cbd5e1 !important; box-shadow: none !important; break-inside: avoid; }
+  table, tr { break-inside: avoid; }
+  a { color: #1d4ed8 !important; text-decoration: none !important; }
+}
