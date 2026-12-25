@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { Pool } from 'pg';
 import { aggregateMonthlyContributorActivity } from '../src/lib/contributor-activity';
-import { buildOperationsReport, reportText, type ReportSources } from '../src/lib/operations-report';
+import {
+  buildOperationsReport,
+  deriveReportKpis,
+  normalizeReportNotes,
+  reportBriefText,
+  reportMarkdown,
+  reportText,
+  type ReportSources,
+} from '../src/lib/operations-report';
+import { generateOperationsReport } from '../src/lib/operations-report-store';
 import { reportPeriod } from '../src/lib/report-period';
 import { reportWord } from '../src/lib/report-word';
 
@@ -110,7 +120,7 @@ test('report lists every publication and marks advocacy only from explicit sourc
 
 test('activity outcomes, dated GitHub actions and both first-contribution cohorts stay distinct', () => {
   const events = report.sections.find(s=>s.title==='社区活动')?.appendix ?? [];
-  assert.match(events[0].text,/线上直播.*报名 40 人.*参与 32 人.*线上观看 300.*留资 3 条/);
+  assert.match(events[0].text,/技术直播.*报名 40 人.*参与 32 人.*线上观看 300.*留资 3 条/);
   assert.equal(events[0].links?.[0]?.url,'https://example.org/poster');
   assert.match(events[1].text,/完成状态待核实/);
   const github = report.sections.find(s=>s.title==='GitHub 社区')?.appendix ?? [];
@@ -145,4 +155,105 @@ test('January compares with December using the first valid date in each year, no
   assert.equal(full.sections.find(s => s.title.startsWith('期内趋势'))?.table?.rows[0].at(-1), '2');
   assert.equal(make(january).sections[0].table?.rows.find(row => row[0] === '有效贡献者（人）')?.[2], '—');
   assert.match(reportText(make(december)), /所选年份暂无/);
+});
+
+test('deduplicates syndicated articles by normalized title in summary, KPIs, and top reads', () => {
+  const syndicated = buildOperationsReport(
+    report.period,
+    {
+      ...sources,
+      articles: [
+        { platform: 'wechat', article_title: 'IvorySQL 4.0 发布深度解读', article_url: 'https://example.org/wx', views: 1200, date: '2026-10-15' },
+        { platform: 'csdn', article_title: ' ivorysql 4.0  发布深度解读 ', article_url: 'https://example.org/csdn', views: 800, date: '2026-10-16' },
+        { platform: 'zhihu', article_title: 'IvorySQL 4.0 发布深度解读', article_url: null, views: 300, date: '2026-10-17' },
+        { platform: 'modb', article_title: 'Oracle 兼容性实践指南', article_url: 'https://example.org/modb', views: null, date: '2026-10-20' },
+      ],
+    },
+    report.generatedAt,
+  );
+
+  assert.match(syndicated.summary[0], /4 条渠道发布记录（共 2 篇独立文章/);
+  assert.equal(syndicated.kpis?.[0].value, '2 篇');
+  assert.match(syndicated.kpis?.[0].sub ?? '', /4 条渠道记录/);
+
+  const topReadLines = (syndicated.sections.find(s => s.title === '内容运营')?.lines ?? []).filter(l =>
+    l.text.startsWith('高阅读文章'),
+  );
+  assert.equal(topReadLines.length, 1);
+  assert.match(topReadLines[0].text, /3 个渠道合计 2,300 次（公众号最高 1,200 次）/);
+
+  const checkIds = (syndicated.checks ?? []).map(c => c.id);
+  assert.ok(checkIds.includes('missing-reads'));
+  assert.ok(checkIds.includes('unconfirmed-events'));
+  assert.ok(checkIds.includes('undated-evangelist'));
+
+  const legacyFallbackKpis = deriveReportKpis({ ...syndicated, kpis: undefined });
+  assert.equal(legacyFallbackKpis.length, 4);
+});
+
+test('Feishu brief, Markdown, plain text, and Word export embed manual notes cleanly', async () => {
+  const notes = normalizeReportNotes({
+    highlights: '联合社区举办线上专场，互动率提升显著',
+    commentary: '本月重点补充了历史文章阅读量归档',
+    nextFocus: '启动 2027 年度布道者招募计划',
+  });
+
+  const brief = reportBriefText(report, notes);
+  assert.match(brief, /【IvorySQL 社区运营简报 · 2026 年第 4 季度】/);
+  assert.match(brief, /📊 核心指标/);
+  assert.match(brief, /✨ 本期亮点\n联合社区举办线上专场/);
+  assert.match(brief, /🎯 下期重点推进\n启动 2027 年度布道者招募计划/);
+  assert.doesNotMatch(brief, /明细（/);
+
+  const md = reportMarkdown(report, notes);
+  assert.match(md, /^# IvorySQL 社区运营报告/m);
+  assert.match(md, /\| 指标 \| 本期数值 \| 环比变化 \| 口径说明 \|/);
+  assert.match(md, /### 本期亮点/);
+  assert.match(md, /\[活动海报\]\(https:\/\/example\.org\/poster\)/);
+
+  const fullText = reportText(report, notes);
+  assert.match(fullText, /运营补充点评\n【本期亮点】\n联合社区举办线上专场/);
+
+  const blob = await reportWord(report, notes);
+  const file = Buffer.from(await blob.arrayBuffer());
+  assert.equal(file.subarray(0, 4).toString('hex'), '504b0304');
+  assert.ok(file.includes(Buffer.from('word/document.xml')));
+});
+
+test('store filters evangelists by report program_year and applies social follower safeguards', async t => {
+  const queries: Array<{ sql: string; params?: unknown[] }> = [];
+  t.mock.method(Pool.prototype, 'query', async () => ({ rows: [] }));
+  t.mock.method(Pool.prototype, 'connect', async () => ({
+    query: async (sql: string, params?: unknown[]) => {
+      queries.push({ sql, params });
+      if (/FROM social_stats/.test(sql)) {
+        return {
+          rows: [
+            // Pre-2026-04-13 demo snapshot on twitter should be ignored
+            { platform: 'twitter', date: '2026-03-10', followers: 9999, subscribers: 0 },
+            { platform: 'twitter', date: '2026-12-20', followers: 120, subscribers: 0 },
+            // Default 0 followers (e.g. partial manual write of views) should be ignored
+            { platform: 'twitter', date: '2027-01-10', followers: 0, subscribers: 0 },
+            { platform: 'twitter', date: '2027-01-25', followers: 135, subscribers: 0 },
+            // YouTube recorded via subscribers
+            { platform: 'youtube', date: '2026-12-28', followers: 0, subscribers: 80 },
+            { platform: 'youtube', date: '2027-01-28', followers: 0, subscribers: 95 },
+          ],
+        };
+      }
+      return { rows: [] };
+    },
+    release() {},
+  }));
+
+  const doc = await generateOperationsReport(reportPeriod('month', '2027-01', '2027-02-05'));
+  const evangelistMemberQuery = queries.find(q => /FROM evangelist_participants/.test(q.sql));
+  assert.ok(evangelistMemberQuery);
+  assert.deepEqual(evangelistMemberQuery.params, [2027]);
+
+  const socialSection = doc.sections.find(s => s.title === '社交与下载');
+  const socialText = (socialSection?.lines ?? []).map(l => l.text).join('\n');
+  assert.match(socialText, /Twitter 粉丝：120 → 135，净变化 \+15/);
+  assert.match(socialText, /YouTube 粉丝：80 → 95，净变化 \+15/);
+  assert.doesNotMatch(socialText, /9,999/);
 });

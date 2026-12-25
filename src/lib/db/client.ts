@@ -348,9 +348,11 @@ async function initializeDb() {
         period_key TEXT NOT NULL,
         revision UUID NOT NULL,
         document JSONB NOT NULL,
+        notes JSONB NOT NULL DEFAULT '{}'::jsonb,
         finalized_at TIMESTAMPTZ,
         PRIMARY KEY (kind, period_key)
       );
+      ALTER TABLE operations_reports ADD COLUMN IF NOT EXISTS notes JSONB NOT NULL DEFAULT '{}'::jsonb;
       ALTER TABLE operations_reports ENABLE ROW LEVEL SECURITY;
     `);
   } finally {
