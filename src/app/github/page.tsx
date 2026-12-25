@@ -63,6 +63,14 @@ interface GitHubPageData {
     url: string;
     event_type: string;
   }>;
+  homeTrends?: {
+    githubHistory: Array<{
+      date: string;
+      stars: number;
+      forks: number;
+      contributors: number;
+    }>;
+  };
 }
 
 export default function GitHubPage() {
@@ -119,7 +127,7 @@ export default function GitHubPage() {
         const params = new URLSearchParams({
           start: dateRange.start,
           end: dateRange.end,
-          include: 'contributors,githubActivity',
+          include: 'contributors,githubActivity,homeTrends',
         });
         const res = await fetch(`/api/dashboard?${params}`, {
           credentials: 'include', signal: controller.signal,
@@ -171,6 +179,10 @@ export default function GitHubPage() {
   );
 
   const githubHistory = github?.history || [];
+  const trendGithubHistory =
+    isSingleDay && (data?.homeTrends?.githubHistory?.length ?? 0) > 0
+      ? data!.homeTrends!.githubHistory
+      : githubHistory;
 
   const latestGitHub = github?.latest;
   const latestContributors = contributors?.latest;
@@ -187,9 +199,13 @@ export default function GitHubPage() {
   const annualPrs = monthlyActivity.reduce((sum, month) => sum + month.pr_count, 0);
   const annualMergedPrs = monthlyActivity.reduce((sum, month) => sum + month.merged_pr_count, 0);
   const annualUnmergedPrs = monthlyActivity.reduce((sum, month) => sum + month.unmerged_pr_count, 0);
-  const prevGitHub = githubHistory.length > 1 ? githubHistory[0] : null;
+  const prevGitHub = trendGithubHistory.length > 1 ? trendGithubHistory[0] : null;
 
   const currentPeriod = `${dateRange.start} ~ ${dateRange.end}`;
+  const trendPeriodLabel =
+    isSingleDay && trendGithubHistory.length > 1
+      ? `近 30 天：${trendGithubHistory[0].date} ~ ${trendGithubHistory[trendGithubHistory.length - 1].date}`
+      : currentPeriod;
   const displayDate = isSingleDay ? dateRange.start : currentPeriod;
   const comparison = prevGitHub ? `较 ${prevGitHub.date}` : undefined;
   const repositoryCards: Card[] = [
@@ -453,19 +469,21 @@ export default function GitHubPage() {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {githubHistory.length > 0 && (
+        {trendGithubHistory.length > 0 && (
           <TrendChart
-            title={`Stars 趋势 (${currentPeriod})`}
-            data={githubHistory.map(h => ({ date: h.date, stars: h.stars }))}
+            title={`Stars 趋势 (${trendPeriodLabel})`}
+            data={trendGithubHistory.map(h => ({ date: h.date, stars: h.stars }))}
             dataKey="stars"
+            seriesLabel="Stars"
             color="#6366F1"
           />
         )}
-        {githubHistory.length > 0 && (
+        {trendGithubHistory.length > 0 && (
           <TrendChart
-            title={`Forks 趋势 (${currentPeriod})`}
-            data={githubHistory.map(h => ({ date: h.date, forks: h.forks }))}
+            title={`Forks 趋势 (${trendPeriodLabel})`}
+            data={trendGithubHistory.map(h => ({ date: h.date, forks: h.forks }))}
             dataKey="forks"
+            seriesLabel="Forks"
             color="#22D3EE"
           />
         )}

@@ -13,6 +13,7 @@ import { parseArticleDateRange, type ArticleDateRange } from '@/lib/article-quer
 import { useAuth } from '@/app/auth-provider';
 import LastUpdated from '@/components/LastUpdated';
 import { ARTICLE_CATEGORIES, ARTICLE_SOURCES } from '@/lib/article-taxonomy';
+import { getPlatformLabel } from '@/lib/platform-labels';
 import { formatArticleMetric } from '@/lib/content-values.mjs';
 
 interface ArticleDetail {
@@ -62,6 +63,8 @@ function ContentPageContent({ dateRange }: { dateRange?: ArticleDateRange }) {
   const explicitPlatform = searchParams.get('platform');
   const selectedPlatform = resolveContentPlatform(explicitPlatform);
   const missingViewsOnly = searchParams.get('missingViews') === '1' || searchParams.get('missingViews') === 'true';
+  const isAllPlatformsView = missingViewsOnly && !explicitPlatform;
+  const queryPlatform = isAllPlatformsView ? 'all' : selectedPlatform;
   const { overview, loading, error: summaryError, refresh: loadSummaries } = useContentOverview(dateRange);
   const start = dateRange?.start;
   const end = dateRange?.end;
@@ -80,29 +83,12 @@ function ContentPageContent({ dateRange }: { dateRange?: ArticleDateRange }) {
   const [listVersion, setListVersion] = useState(0);
   const articleController = useRef<AbortController | null>(null);
   const mutationPending = useRef(false);
-  const autoSelectedMissingRef = useRef(false);
   const pageSize = 10;
 
   const totalMissingAcrossPlatforms = (overview?.platforms || []).reduce(
     (sum, p) => sum + (p.missing_views || 0),
     0,
   );
-
-  // When arriving from Reports health check (?missingViews=1 without ?platform=...), jump to the first platform that has missing views
-  useEffect(() => {
-    if (!missingViewsOnly || explicitPlatform || autoSelectedMissingRef.current || !overview?.platforms?.length) return;
-    autoSelectedMissingRef.current = true;
-    const currentSummary = overview.platforms.find(p => p.platform === selectedPlatform);
-    if ((currentSummary?.missing_views || 0) > 0) return;
-    const firstWithMissing = CONTENT_PLATFORMS.find(
-      cp => (overview.platforms.find(p => p.platform === cp.key)?.missing_views || 0) > 0,
-    );
-    if (firstWithMissing) {
-      const query = new URLSearchParams(searchParams.toString());
-      query.set('platform', firstWithMissing.key);
-      window.history.replaceState(null, '', `/content?${query}`);
-    }
-  }, [missingViewsOnly, explicitPlatform, overview, selectedPlatform, searchParams]);
 
   function selectPlatform(platform: ContentPlatformKey) {
     const query = new URLSearchParams(searchParams.toString());
@@ -111,10 +97,23 @@ function ContentPageContent({ dateRange }: { dateRange?: ArticleDateRange }) {
     window.history.pushState(null, '', `/content?${query}`);
   }
 
+  function showAllMissingPlatforms() {
+    const query = new URLSearchParams(searchParams.toString());
+    query.delete('platform');
+    query.set('missingViews', '1');
+    setPage(1);
+    setQuickEditId(null);
+    window.history.pushState(null, '', `/content?${query}`);
+  }
+
   function toggleMissingViews(next: boolean) {
     const query = new URLSearchParams(searchParams.toString());
-    if (next) query.set('missingViews', '1');
-    else query.delete('missingViews');
+    if (next) {
+      query.set('missingViews', '1');
+      query.delete('platform');
+    } else {
+      query.delete('missingViews');
+    }
     setPage(1);
     setQuickEditId(null);
     window.history.pushState(null, '', `/content${query.size ? `?${query}` : ''}`);
@@ -123,7 +122,7 @@ function ContentPageContent({ dateRange }: { dateRange?: ArticleDateRange }) {
   useEffect(() => {
     setPage(1);
     setQuickEditId(null);
-  }, [selectedPlatform]);
+  }, [queryPlatform]);
 
   useEffect(() => {
     if (!editingArticle) return;
@@ -140,7 +139,7 @@ function ContentPageContent({ dateRange }: { dateRange?: ArticleDateRange }) {
     articleController.current = controller;
     setListLoading(true);
     setListError('');
-    const query = new URLSearchParams({ platform: selectedPlatform, page: String(page), pageSize: String(pageSize) });
+    const query = new URLSearchParams({ platform: queryPlatform, page: String(page), pageSize: String(pageSize) });
     if (start && end) { query.set('start', start); query.set('end', end); }
     if (search.trim()) query.set('search', search.trim());
     if (category) query.set('category', category);
@@ -159,7 +158,7 @@ function ContentPageContent({ dateRange }: { dateRange?: ArticleDateRange }) {
     } finally {
       if (!controller.signal.aborted) setListLoading(false);
     }
-  }, [selectedPlatform, page, search, category, missingViewsOnly, start, end]);
+  }, [queryPlatform, page, search, category, missingViewsOnly, start, end]);
 
   useEffect(() => {
     setListLoading(true);
@@ -167,11 +166,13 @@ function ContentPageContent({ dateRange }: { dateRange?: ArticleDateRange }) {
     return () => { clearTimeout(timer); articleController.current?.abort(); };
   }, [loadArticles, listVersion]);
 
-  const selectedName = CONTENT_PLATFORMS.find(item => item.key === selectedPlatform)?.name || selectedPlatform;
+  const selectedName = isAllPlatformsView
+    ? '全平台缺阅读量汇总'
+    : CONTENT_PLATFORMS.find(item => item.key === selectedPlatform)?.name || selectedPlatform;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const exportQuery = contentDateQuery(dateRange);
   const platformExportQuery = new URLSearchParams(exportQuery);
-  platformExportQuery.set('platform', selectedPlatform);
+  if (!isAllPlatformsView) platformExportQuery.set('platform', selectedPlatform);
 
   async function saveEdit(event: React.FormEvent) {
     event.preventDefault();
@@ -273,13 +274,24 @@ function ContentPageContent({ dateRange }: { dateRange?: ArticleDateRange }) {
 
       <section>
         <h2 className="mb-4 text-lg font-semibold text-slate-100">平台汇总</h2>
-        <ContentPlatformCards summaries={overview?.platforms || []} selectedPlatform={selectedPlatform} onSelect={selectPlatform} loading={loading} />
+        <ContentPlatformCards summaries={overview?.platforms || []} selectedPlatform={isAllPlatformsView ? undefined : selectedPlatform} onSelect={selectPlatform} loading={loading} />
       </section>
 
       <section>
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold text-slate-100">{selectedName} 文章</h2>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="text-lg font-semibold text-slate-100">{selectedName}{isAllPlatformsView ? '' : ' 文章'}</h2>
+              {missingViewsOnly && !isAllPlatformsView && (
+                <button
+                  type="button"
+                  onClick={showAllMissingPlatforms}
+                  className="text-xs text-indigo-400 hover:underline"
+                >
+                  切换为全站合并列表（共 {totalMissingAcrossPlatforms} 篇）→
+                </button>
+              )}
+            </div>
             <p className="text-sm text-slate-500">共 {listLoading || listError ? '-' : total.toLocaleString()} 篇</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -307,14 +319,21 @@ function ContentPageContent({ dateRange }: { dateRange?: ArticleDateRange }) {
         <div className="overflow-x-auto rounded-lg border border-slate-700 bg-slate-800/50">
           <table className="w-full min-w-[760px] text-sm">
             <thead><tr className="border-b border-slate-700 bg-slate-900/50">
-              <th className="px-4 py-3 text-left text-slate-400">发布日期</th><th className="px-4 py-3 text-left text-slate-400">标题</th>
+              <th className="px-4 py-3 text-left text-slate-400">发布日期</th>
+              {isAllPlatformsView && <th className="px-4 py-3 text-left text-slate-400">平台</th>}
+              <th className="px-4 py-3 text-left text-slate-400">标题</th>
               <th className="px-4 py-3 text-left text-slate-400">分类</th><th className="px-4 py-3 text-left text-slate-400">来源</th>
               <th className="px-4 py-3 text-right text-slate-400">累计阅读</th>{isAdmin && <th className="px-4 py-3 text-left text-slate-400">操作</th>}
             </tr></thead>
             <tbody>
-              {listLoading ? <tr><td colSpan={isAdmin ? 6 : 5} className="px-4 py-10 text-center text-slate-500">加载中...</td></tr> : items.length === 0 ? <tr><td colSpan={isAdmin ? 6 : 5} className="px-4 py-10 text-center text-slate-500">{listError ? '文章暂不可用' : '暂无匹配文章'}</td></tr> : items.map(article => (
+              {listLoading ? <tr><td colSpan={(isAdmin ? 6 : 5) + (isAllPlatformsView ? 1 : 0)} className="px-4 py-10 text-center text-slate-500">加载中...</td></tr> : items.length === 0 ? <tr><td colSpan={(isAdmin ? 6 : 5) + (isAllPlatformsView ? 1 : 0)} className="px-4 py-10 text-center text-slate-500">{listError ? '文章暂不可用' : '暂无匹配文章'}</td></tr> : items.map(article => (
                 <tr key={article.id} className="border-b border-slate-700/50 last:border-0">
                   <td className="px-4 py-3 text-slate-400">{article.published_date || article.date}</td>
+                  {isAllPlatformsView && (
+                    <td className="px-4 py-3 whitespace-nowrap font-medium text-slate-300">
+                      {getPlatformLabel(article.platform)}
+                    </td>
+                  )}
                   <td className="max-w-md px-4 py-3">
                     {article.article_url && /^https?:\/\//i.test(article.article_url) ? (
                       <a href={article.article_url} target="_blank" rel="noopener noreferrer" className="text-indigo-400 hover:underline">{article.article_title}</a>

@@ -31,7 +31,12 @@ export function parseArticleDateRange(searchParams: Pick<URLSearchParams, 'get' 
 
 export function parseArticleListParams(searchParams: URLSearchParams): ArticleListParams {
   const platform = searchParams.get('platform') || '';
-  if (!ARTICLE_PLATFORMS.includes(platform as typeof ARTICLE_PLATFORMS[number])) {
+  const missingViewsRaw = searchParams.get('missingViews');
+  const missingViews = missingViewsRaw === '1' || missingViewsRaw === 'true';
+  const validPlatform =
+    ARTICLE_PLATFORMS.includes(platform as (typeof ARTICLE_PLATFORMS)[number]) ||
+    (platform === 'all' && missingViews);
+  if (!validPlatform) {
     throw new RangeError('Invalid or missing platform');
   }
   const page = Number(searchParams.get('page') || '1');
@@ -42,8 +47,6 @@ export function parseArticleListParams(searchParams: URLSearchParams): ArticleLi
   }
   const search = searchParams.get('search')?.trim().slice(0, 100) || undefined;
   const category = searchParams.get('category')?.trim().slice(0, 100) || undefined;
-  const missingViewsRaw = searchParams.get('missingViews');
-  const missingViews = missingViewsRaw === '1' || missingViewsRaw === 'true';
   const range = parseArticleDateRange(searchParams);
   return {
     platform,

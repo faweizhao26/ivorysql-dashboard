@@ -5,7 +5,9 @@ import {
   filterValidSocialSnapshots,
 } from '../src/app/api/dashboard/route';
 import { parseArticleListParams } from '../src/lib/article-query';
+import { getArticleCategories } from '../src/lib/article-taxonomy';
 import { fetchMetricPeriods } from '../src/lib/metric-periods';
+import { parseBatchPublications } from '../src/lib/publication';
 import { buildOperationsReport, type ReportSources } from '../src/lib/operations-report';
 import { reportPeriod } from '../src/lib/report-period';
 import {
@@ -60,13 +62,89 @@ test('filterValidSocialSnapshots excludes pre-2026-04-13 demo rows and default-z
   );
 });
 
-test('parseArticleListParams supports missingViews=1 without altering default return shape', () => {
+test('parseArticleListParams supports missingViews=1 and cross-platform platform=all without altering default return shape', () => {
   assert.deepEqual(
     parseArticleListParams(new URLSearchParams('platform=wechat&missingViews=1')),
     { platform: 'wechat', page: 1, pageSize: 10, search: undefined, category: undefined, missingViews: true },
   );
+  assert.deepEqual(
+    parseArticleListParams(new URLSearchParams('platform=all&missingViews=1')),
+    { platform: 'all', page: 1, pageSize: 10, search: undefined, category: undefined, missingViews: true },
+  );
+  assert.throws(() => parseArticleListParams(new URLSearchParams('platform=all')), /platform/);
   const withoutFlag = parseArticleListParams(new URLSearchParams('platform=wechat'));
   assert.equal('missingViews' in withoutFlag, false);
+});
+
+test('getArticleCategories automatically includes HOW conference tags up to the reference year', () => {
+  const cats2026 = getArticleCategories(2026);
+  assert.equal(cats2026.includes('HOW 2026 演讲整理'), true);
+  assert.equal(cats2026.includes('HOW 2027 演讲整理'), false);
+
+  const cats2027 = getArticleCategories(2027);
+  assert.equal(cats2027.includes('HOW 2027 演讲整理'), true);
+  assert.equal(cats2027.includes('HOW 2026 演讲整理'), true);
+  assert.equal(cats2027.includes('HOW 2025 演讲整理'), true);
+});
+
+test('parseBatchPublications accepts multi-channel entries, skips blank URLs, and carries category/source', () => {
+  const items = parseBatchPublications(
+    {
+      title: 'IvorySQL 4.0 新特性解读',
+      date: '2026-12-20',
+      planId: '5',
+      content_category: '发版公告',
+      content_source: '研发供稿',
+      entries: [
+        { platform: 'wechat', url: 'https://mp.weixin.qq.com/s/123' },
+        { platform: 'csdn', url: '   ' }, // empty, skipped
+        { platform: 'official', url: 'https://ivorysql.org/blog/4-0' },
+      ],
+    },
+    '2026-12-25',
+  );
+
+  assert.equal(items.length, 2);
+  assert.deepEqual(
+    items.map(i => ({
+      platform: i.platform,
+      url: i.url,
+      planId: i.planId,
+      cat: i.content_category,
+      src: i.content_source,
+    })),
+    [
+      { platform: 'wechat', url: 'https://mp.weixin.qq.com/s/123', planId: 5, cat: '发版公告', src: '研发供稿' },
+      { platform: 'official', url: 'https://ivorysql.org/blog/4-0', planId: 5, cat: '发版公告', src: '研发供稿' },
+    ],
+  );
+
+  // Rejects when all URLs are empty
+  assert.throws(
+    () =>
+      parseBatchPublications(
+        { title: '标题', date: '2026-12-20', entries: [{ platform: 'wechat', url: '' }] },
+        '2026-12-25',
+      ),
+    /至少填写一个/,
+  );
+
+  // Rejects duplicate channels in a single batch
+  assert.throws(
+    () =>
+      parseBatchPublications(
+        {
+          title: '标题',
+          date: '2026-12-20',
+          entries: [
+            { platform: 'wechat', url: 'https://mp.weixin.qq.com/s/1' },
+            { platform: 'wechat', url: 'https://mp.weixin.qq.com/s/2' },
+          ],
+        },
+        '2026-12-25',
+      ),
+    /重复提交/,
+  );
 });
 
 test('fetchMetricPeriods appends start/end with & when endpoint already has query parameters', async () => {

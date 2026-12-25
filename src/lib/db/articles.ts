@@ -273,7 +273,7 @@ const articlePublicationDate = "COALESCE(NULLIF(published_date, ''), date)";
 function articleDetailFilter(range?: ArticleDateRange, platform?: string) {
   const conditions: string[] = [];
   const values: unknown[] = [];
-  if (platform) {
+  if (platform && platform !== 'all') {
     values.push(platform);
     conditions.push(`platform = $${values.length}`);
   }
@@ -330,12 +330,12 @@ export async function getPagedArticleDetails(options: {
   if (options.missingViews) {
     conditions.push('views IS NULL');
   }
-  const where = conditions.join(' AND ');
-  const countResult = await query(`SELECT COUNT(*)::integer AS total FROM article_details WHERE ${where}`, values);
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+  const countResult = await query(`SELECT COUNT(*)::integer AS total FROM article_details ${where}`, values);
   values.push(options.pageSize, (options.page - 1) * options.pageSize);
   const rows = await query(
-    `SELECT * FROM article_details WHERE ${where}
-     ORDER BY ${articlePublicationDate} DESC, id DESC
+    `SELECT * FROM article_details ${where}
+     ORDER BY ${articlePublicationDate} DESC, platform ASC, id DESC
      LIMIT $${values.length - 1} OFFSET $${values.length}`,
     values,
   );
