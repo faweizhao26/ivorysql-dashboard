@@ -18,6 +18,51 @@ export interface PublicationRecord {
   title: string;
   url: string | null;
   plan_title: string | null;
+  planId: number | null;
+  content_category: string | null;
+  content_source: string | null;
+  revision: string;
+  views: number | null;
+}
+
+export const maxPublicationEdits = 30;
+
+export function publicationTarget(value: unknown) {
+  if (!value || typeof value !== 'object') throw new RangeError('请选择发布记录');
+  const { id, revision } = value as Record<string, unknown>;
+  if (typeof revision !== 'string' || !/^\d+$/.test(revision)) throw new RangeError('请刷新发布记录后重试');
+  return { id: parseArticleId(id), revision };
+}
+
+export function parsePublicationEdits(body: unknown, today: string) {
+  if (!body || typeof body !== 'object') throw new RangeError('请求格式无效');
+  const { entries, changes } = body as Record<string, unknown>;
+  if (!Array.isArray(entries) || !entries.length || entries.length > maxPublicationEdits)
+    throw new RangeError(`每次可修改 1 至 ${maxPublicationEdits} 条记录`);
+  if (!changes || typeof changes !== 'object' || Array.isArray(changes)) throw new RangeError('修改内容无效');
+  const fields = changes as Record<string, unknown>;
+  const { date, title, platform, planId } = fields;
+  if (platform !== undefined && (entries.length !== 1 || !publicationChannels.some(p => p.key === platform)))
+    throw new RangeError('请单独编辑记录并选择有效渠道');
+  if (title !== undefined && (typeof title !== 'string' || title.trim().length > 200))
+    throw new RangeError('请填写 200 字以内的标题');
+  const ids = new Set<number>();
+  return entries.map(entry => {
+    const target = publicationTarget(entry);
+    if (ids.has(target.id)) throw new RangeError('不能重复选择同一条记录');
+    ids.add(target.id);
+    const article = date !== undefined || title !== undefined || platform !== undefined || entry.url !== undefined
+      ? parseArticleInput({ published_date: date, article_title: title, platform, article_url: entry.url }, true)
+      : {};
+    if (date !== undefined && (!article.published_date || article.published_date > today))
+      throw new RangeError('请选择不晚于今天的发布日期');
+    if (entry.url !== undefined && !article.article_url) throw new RangeError('请填写文章链接');
+    if (planId !== undefined) article.publication_plan_id = planId === null ? null : parseArticleId(planId);
+    if (fields.content_category !== undefined) article.content_category = parseOptionalTag(fields.content_category, '内容分类') ?? '';
+    if (fields.content_source !== undefined) article.content_source = parseOptionalTag(fields.content_source, '内容来源') ?? '';
+    if (!Object.keys(article).length) throw new RangeError('没有要修改的内容');
+    return { type: 'update' as const, ...target, article };
+  });
 }
 
 export interface BatchPublicationItem {

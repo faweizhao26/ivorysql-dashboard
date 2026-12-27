@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { Plus, Save, Trash2, X } from 'lucide-react';
+import { Link2, Plus, Save, Trash2, X } from 'lucide-react';
+import { PromotionPicker } from './PromotionPicker';
+import { MAX_PROMOTIONS, type EventPromotion } from '@/lib/event-workspace';
 import type { ActivityEventParsed } from '@/lib/db';
 import { EVENT_TYPES, LOCAL_EVENT_TYPES, OFFICIAL_EVENT_TYPES } from '@/lib/events-ui';
 import { defaultWorkspace, DEFAULT_TASK_TEMPLATES, EVENT_STAGES, readWorkspace, eventProgress, type EventWorkspace } from '@/lib/event-workspace';
@@ -19,6 +21,7 @@ export const newEvent = (): ActivityEventParsed => ({ event_name: '', event_date
 export function EventForm({ initial, onSaved, onCancel, onDirtyChange }: { initial: ActivityEventParsed; onSaved: (id?: number) => void; onCancel: () => void; onDirtyChange?: (dirty: boolean) => void }) {
   const [draft, setDraft] = useState(initial), [workspace, setWorkspace] = useState(() => readWorkspace(initial));
   const [tab, setTab] = useState('basic'), [saving, setSaving] = useState(false), [error, setError] = useState('');
+  const [picker, setPicker] = useState<EventPromotion['kind'] | null>(null);
   const [datePending, setDatePending] = useState(!initial.event_date);
   const [templates, setTemplates] = useState(DEFAULT_TASK_TEMPLATES), [templateKey, setTemplateKey] = useState(() => initial.event_type in DEFAULT_TASK_TEMPLATES ? initial.event_type : 'meetup'), [templateText, setTemplateText] = useState<string | null>(null);
   const [newTask, setNewTask] = useState(''), [materialDirty, setMaterialDirty] = useState(false), [templateBusy, setTemplateBusy] = useState(false);
@@ -89,8 +92,53 @@ export function EventForm({ initial, onSaved, onCancel, onDirtyChange }: { initi
           <label className="event-field">目标留资数量<input type="number" min="0" value={workspace.target_leads ?? ''} onChange={e => update('target_leads', metric(e.target.value))} /></label>
           <label className="event-field">实际留资数量<input type="number" min="0" value={workspace.leads ?? ''} onChange={e => update('leads', metric(e.target.value))} /></label>
         </div>
-        <h3>宣传文章</h3>{workspace.promotions.map(p => <section className="event-promotion" key={p.id}><div className="event-fields"><label className="event-field">用途<select value={p.kind} onChange={e => update('promotions', workspace.promotions.map(x => x.id === p.id ? { ...x, kind: e.target.value as 'preview' | 'recap' } : x))}><option value="preview">活动预告</option><option value="recap">活动总结</option></select></label>{(['title', 'platform', 'url'] as const).map(key => <label className={`event-field ${key === 'url' ? 'event-full' : ''}`} key={key}>{{ title: '文章标题', platform: '渠道', url: '文章链接' }[key]}<input type={key === 'url' ? 'url' : 'text'} required={key === 'url'} value={p[key]} onChange={e => update('promotions', workspace.promotions.map(x => x.id === p.id ? { ...x, [key]: e.target.value, linked: false } : x))} /></label>)}<label className="event-field">阅读量<input type="number" min="0" disabled={Boolean(p.linked)} value={p.views ?? ''} onChange={e => update('promotions', workspace.promotions.map(x => x.id === p.id ? { ...x, views: metric(e.target.value), updated_at: getBeijingDate() } : x))} /></label><label className="event-field">数据更新日期<input type="date" disabled={Boolean(p.linked)} value={p.updated_at.slice(0, 10)} onChange={e => update('promotions', workspace.promotions.map(x => x.id === p.id ? { ...x, updated_at: e.target.value } : x))} /></label></div>{p.linked && <small>已关联内容页阅读数据（自动同步，无需手填）</small>}<button type="button" className="event-icon" title="删除文章关联" aria-label={`删除文章关联 ${p.title || p.url}`} onClick={() => update('promotions', workspace.promotions.filter(x => x.id !== p.id))}><Trash2 size={16} /></button></section>)}
-        <button type="button" className="event-button" onClick={() => update('promotions', [...workspace.promotions, { id: crypto.randomUUID(), kind: 'preview', title: '', platform: '', url: '', views: null, updated_at: '' }])}><Plus size={16} />关联文章</button>
+        <h3>宣传文章</h3>
+        <div className="event-inline my-3">
+          {(['preview', 'recap'] as const).map(kind => <button key={kind} type="button" className="event-button"
+            disabled={workspace.promotions.length >= MAX_PROMOTIONS} onClick={() => setPicker(kind)}>
+            <Link2 size={16} />{kind === 'preview' ? '关联预告' : '关联总结'}
+          </button>)}
+          <button type="button" className="event-text-button" disabled={workspace.promotions.length >= MAX_PROMOTIONS}
+            onClick={() => update('promotions', [...workspace.promotions, {
+              id: crypto.randomUUID(), kind: 'preview', title: '', platform: '', url: '', views: null, updated_at: '',
+            }])}>手动录入</button>
+        </div>
+        {picker && <PromotionPicker kind={picker} month={(draft.event_date || workspace.month || getBeijingDate()).slice(0, 7)}
+          existing={workspace.promotions} onClose={() => setPicker(null)}
+          onAdd={items => { update('promotions', [...workspace.promotions, ...items]); setPicker(null); }} />}
+        {workspace.promotions.map(p => {
+          const patch = (change: Partial<EventPromotion>) => update('promotions',
+            workspace.promotions.map(x => x.id === p.id ? { ...x, ...change } : x));
+          return <section className="event-promotion" key={p.id}>
+            <div className="flex items-center gap-2">
+              <select aria-label={'用途 ' + p.title} value={p.kind} onChange={e => patch({ kind: e.target.value as EventPromotion['kind'] })}>
+                <option value="preview">活动预告</option><option value="recap">活动总结</option>
+              </select>
+              <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                {p.articleId && <>
+                  {p.url ? <a href={p.url} target="_blank" rel="noopener noreferrer" className="text-[var(--accent-text)] hover:underline">{p.title}</a> : p.title}
+                  <small>{p.platform} · {!p.linked ? '发布记录已删除' : p.views == null ? '阅读量待补录' : p.views.toLocaleString() + ' 阅读'}</small>
+                </>}
+              </div>
+              <button type="button" className="event-icon" title="解除关联" aria-label={'解除关联 ' + (p.title || p.url)}
+                onClick={() => update('promotions', workspace.promotions.filter(x => x.id !== p.id))}><Trash2 size={16} /></button>
+            </div>
+            {!p.articleId && <>
+              <div className="event-fields">
+                {(['title', 'platform', 'url'] as const).map(key => <label className={'event-field ' + (key === 'url' ? 'event-full' : '')} key={key}>
+                  {{ title: '文章标题', platform: '渠道', url: '文章链接' }[key]}
+                  <input type={key === 'url' ? 'url' : 'text'} required={key === 'url'} value={p[key]}
+                    onChange={e => patch({ [key]: e.target.value, linked: false })} />
+                </label>)}
+                <label className="event-field">阅读量<input type="number" min="0" disabled={Boolean(p.linked)} value={p.views ?? ''}
+                  onChange={e => patch({ views: metric(e.target.value), updated_at: getBeijingDate() })} /></label>
+                <label className="event-field">数据更新日期<input type="date" disabled={Boolean(p.linked)} value={p.updated_at.slice(0, 10)}
+                  onChange={e => patch({ updated_at: e.target.value })} /></label>
+              </div>
+              {p.linked && <small>已关联内容页阅读数据（自动同步，无需手填）</small>}
+            </>}
+          </section>;
+        })}
       </>}
       <footer className="event-save"><button disabled={saving} type="submit" className="event-button event-primary"><Save size={16} />{saving ? '保存中…' : '保存活动'}</button><button type="button" onClick={onCancel} className="event-button">取消</button></footer>
     </form>}

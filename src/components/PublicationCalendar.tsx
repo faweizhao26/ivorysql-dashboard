@@ -573,6 +573,11 @@ export function PublicationCalendar() {
 
           <PublicationRecords
             key={recordsMonth + ':' + recordsVersion}
+            plans={plans}
+            onSaved={date => {
+              setReceipt(null);
+              if (date) setRecordsMonth(date.slice(0, 7));
+            }}
             month={recordsMonth}
             latestMonth={today.slice(0, 7)}
             onMonthChange={setRecordsMonth}

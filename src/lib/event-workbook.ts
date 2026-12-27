@@ -18,10 +18,11 @@ export async function buildEventWorkbook(events: ActivityEventParsed[]): Promise
     const w = readWorkspace(e), pre = w.promotions.filter(p=>p.kind==='preview'), post = w.promotions.filter(p=>p.kind==='recap');
     const date = w.actual_date || e.event_date;
     const readings = (items: typeof pre) => items.length===1 ? items[0].views : items.map(p=>p.views==null?'未录入':String(p.views)).join('\n') || null;
-    const row = records.addRow([e.event_name,date?new Date(`${date}T00:00:00Z`):null,EVENT_TYPES.find(t=>t.value===e.event_type)?.label||'其他',w.role||null,e.location||null,w.coverage||(e.participants>0?e.participants:null),pre.map(p=>p.url).join('\n')||null,readings(pre),post.map(p=>p.url).join('\n')||null,readings(post),w.leads]);
+    const links = (items: typeof pre) => items.map(p => p.url || p.platform + ' · ' + p.title + '（暂无链接）').join('\n') || null;
+    const row = records.addRow([e.event_name,date?new Date(`${date}T00:00:00Z`):null,EVENT_TYPES.find(t=>t.value===e.event_type)?.label||'其他',w.role||null,e.location||null,w.coverage||(e.participants>0?e.participants:null),links(pre),readings(pre),links(post),readings(post),w.leads]);
     row.getCell(2).numFmt='yyyy-mm-dd';
-    if(pre.length===1)row.getCell(7).value={text:pre[0].url,hyperlink:pre[0].url};
-    if(post.length===1)row.getCell(9).value={text:post[0].url,hyperlink:post[0].url};
+    if(pre.length===1 && pre[0].url)row.getCell(7).value={text:pre[0].url,hyperlink:pre[0].url};
+    if(post.length===1 && post[0].url)row.getCell(9).value={text:post[0].url,hyperlink:post[0].url};
   }
   plans.columns=[16,12,58,16,16,28,35].map(width=>({width}));
   plans.addRow(['季度','月份','活动主题','活动形式','主办/参与','参与方式','合作伙伴']);

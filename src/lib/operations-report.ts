@@ -312,7 +312,7 @@ export function buildOperationsReport(period: ReportPeriod, data: ReportSources,
         ...(materials.get(e.id) ?? []).flatMap(m => link(m.title, m.url)),
         ...w.promotions.flatMap(p =>
           link(
-            `${p.kind === 'preview' ? '预告' : '回顾'}${p.title ? '：' + p.title : ''}${p.views == null ? '' : '（已登记阅读 ' + number(p.views) + '）'}`,
+            `${p.kind === 'preview' ? '预告' : '回顾'}${p.platform ? ' · ' + p.platform : ''}${p.title ? '：' + p.title : ''}${p.views == null ? '' : '（已登记阅读 ' + number(p.views) + '）'}`,
             p.url,
           ),
         ),

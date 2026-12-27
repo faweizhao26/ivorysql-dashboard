@@ -2,6 +2,8 @@ import { withDbTransaction, type ActivityEventParsed } from './db';
 import { DEFAULT_TASK_TEMPLATES, readWorkspace, validateWorkspace, validateTasks, type EventPromotion } from './event-workspace';
 import { isArticleDate } from './content-values.mjs';
 import { EVENT_TYPES } from './events-ui';
+import type { PoolClient } from 'pg';
+import { linkPromotion, type PromotionArticle } from './event-promotions';
 
 export class EventConflict extends Error {}
 export class EventNotFound extends Error {}
@@ -9,21 +11,40 @@ function collectedData(value: unknown): Record<string, unknown> {
   if (typeof value === 'string') { try { return collectedData(JSON.parse(value)); } catch { return {}; } }
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
+async function promotionResolver(client: PoolClient, items: EventPromotion[]) {
+  const ids = [...new Set(items.flatMap(p => p.articleId ? [p.articleId] : []))];
+  const urls = [...new Set(items.filter(p => !p.articleId).map(p => p.url))];
+  const { rows } = await client.query<PromotionArticle & { updated_at: Date | null }>(`
+    SELECT id, article_url AS url, article_title AS title, platform, views, updated_at
+    FROM article_details WHERE id = ANY($1::int[]) OR article_url = ANY($2::text[])
+    ORDER BY updated_at, id
+  `, [ids, urls]);
+  const byId = new Map(rows.map(a => [a.id, a]));
+  const byUrl = new Map(rows.map(a => [a.url, a]));
+  return (p: EventPromotion): EventPromotion => {
+    const article = p.articleId ? byId.get(p.articleId) : byUrl.get(p.url);
+    if (!article) return { ...p, linked: false, views: p.articleId ? null : p.views };
+    const updated = article.updated_at ? new Date(article.updated_at).toISOString() : '';
+    if (p.articleId) return linkPromotion(p, article, updated);
+    return { ...p, linked: true, views: article.views ?? p.views, updated_at: updated || p.updated_at };
+  };
+}
+
+export async function refreshEventPromotions(client: PoolClient, events: { collected_data?: unknown }[]) {
+  const groups = events.map(event => ({ event, workspace: readWorkspace(event) })).filter(g => g.workspace.promotions.length);
+  if (!groups.length) return;
+  const resolve = await promotionResolver(client, groups.flatMap(g => g.workspace.promotions));
+  for (const { event, workspace } of groups) {
+    workspace.promotions = workspace.promotions.map(resolve);
+    event.collected_data = { ...collectedData(event.collected_data), workspace };
+  }
+}
+
 export async function listWorkspaceEvents(): Promise<ActivityEventParsed[]> {
   return withDbTransaction(async client => {
     const result = await client.query('SELECT * FROM activity_events ORDER BY event_date DESC, id DESC');
     const events = result.rows.map(row => ({ ...row, updated_at: new Date(row.updated_at).toISOString(), collected_data: collectedData(row.collected_data) }));
-    const urls = [...new Set(events.flatMap(e => readWorkspace(e).promotions.map(p => p.url)))];
-    if (urls.length) {
-      const articles = await client.query('SELECT DISTINCT ON (article_url) article_url, views, updated_at FROM article_details WHERE article_url=ANY($1::text[]) ORDER BY article_url, updated_at DESC, id DESC', [urls]);
-      const byUrl = new Map(articles.rows.map(a => [a.article_url, a]));
-      for (const e of events) {
-        const w = readWorkspace(e);
-        if (!e.collected_data.workspace) continue;
-        w.promotions = w.promotions.map((p: EventPromotion) => { const a = byUrl.get(p.url); return a ? { ...p, views: a.views ?? p.views, updated_at: a.updated_at ? new Date(a.updated_at).toISOString() : p.updated_at, linked: true } : p; });
-        e.collected_data = { ...e.collected_data, workspace: w };
-      }
-    }
+    await refreshEventPromotions(client, events);
     return events;
   });
 }
@@ -44,6 +65,17 @@ export async function writeWorkspaceEvent(input: Record<string, unknown>, id?: n
     const data = { ...previousData, ...incomingData };
     if (data.workspace) {
       const w = validateWorkspace(data.workspace), previous = old ? readWorkspace({ collected_data: previousData }) : null;
+      const selected = w.promotions.filter(p => p.articleId);
+      if (selected.length) {
+        const resolve = await promotionResolver(client, selected);
+        w.promotions = w.promotions.map(p => {
+          if (!p.articleId) return p;
+          const current = resolve(p);
+          if (!current.linked && !previous?.promotions.some(old => old.articleId === p.articleId))
+            throw new RangeError('所选发布记录已删除，请重新选择文章');
+          return current;
+        });
+      }
       if (w.end_date && (!eventDate || w.end_date < eventDate)) throw new RangeError('结束日期不能早于开始日期');
       if (eventDate) w.month = eventDate.slice(0, 7);
       w.original_month = previous?.original_month || previous?.month || w.month;

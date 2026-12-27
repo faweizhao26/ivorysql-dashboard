@@ -1,9 +1,11 @@
 import { isArticleDate } from './content-values.mjs';
+import { promotionKey } from './event-promotions';
 
 export const EVENT_STAGES = { recorded: '历史记录', intent: '意向', preparing: '筹备中', confirmed: '已确定', completed: '已完成', cancelled: '已取消' } as const;
 export type EventStage = keyof typeof EVENT_STAGES;
 export interface EventTask { id: string; title: string; owner: string; due: string; done: boolean }
-export interface EventPromotion { id: string; kind: 'preview' | 'recap'; title: string; platform: string; url: string; views: number | null; updated_at: string; linked?: boolean }
+export interface EventPromotion { id: string; kind: 'preview' | 'recap'; title: string; platform: string; url: string; views: number | null; updated_at: string; linked?: boolean; articleId?: number }
+export const MAX_PROMOTIONS = 100;
 export interface EventWorkspace {
   status: EventStage; visibility: 'internal' | 'public'; month: string; original_month: string;
   end_date: string; actual_date: string; owner: string; format: string; role: string; participation: string;
@@ -56,13 +58,22 @@ export function validateWorkspace(value: unknown): EventWorkspace {
   w.coverage = text(r.coverage, 20); if (w.coverage && !/^\d+(?:\+)?$/.test(w.coverage)) throw new RangeError('覆盖人数请填写整数或 200+ 形式');
   w.tasks = validateTasks(r.tasks);
   const promotionIds = new Set<string>();
-  w.promotions = array(r.promotions, 100).map(item => {
-    const p = record(item), id = text(p.id, 80), url = text(p.url, 2000); let parsed: URL;
-    try { parsed = new URL(url); } catch { throw new RangeError('宣传文章链接无效'); }
-    if (!['https:', 'http:'].includes(parsed.protocol) || parsed.username || parsed.password) throw new RangeError('宣传文章链接须为 http 或 https');
+  const articleIds = new Set<number>();
+  w.promotions = array(r.promotions, MAX_PROMOTIONS).map(item => {
+    const p = record(item), id = text(p.id, 80), url = text(p.url, 2000);
+    const articleId = metric(p.articleId, '发布记录编号');
+    if (articleId !== null) {
+      if (!articleId || articleIds.has(articleId)) throw new RangeError('关联的发布记录无效或重复');
+      articleIds.add(articleId);
+    }
+    if (url || !articleId) {
+      let parsed: URL;
+      try { parsed = new URL(url); } catch { throw new RangeError('宣传文章链接无效'); }
+      if (!['https:', 'http:'].includes(parsed.protocol) || parsed.username || parsed.password) throw new RangeError('宣传文章链接须为 http 或 https');
+    }
     if (!id || promotionIds.has(id)) throw new RangeError('宣传文章标识重复或为空'); promotionIds.add(id);
     if (!['preview', 'recap'].includes(String(p.kind))) throw new RangeError('宣传文章类型错误');
-    return { id, kind: p.kind as EventPromotion['kind'], title: text(p.title), platform: text(p.platform), url, views: metric(p.views, '阅读量'), updated_at: text(p.updated_at, 40), ...(p.linked === true ? { linked: true } : {}) };
+    return { id, kind: p.kind as EventPromotion['kind'], title: text(p.title), platform: text(p.platform), url, views: metric(p.views, '阅读量'), updated_at: text(p.updated_at, 40), ...(p.linked === true ? { linked: true } : {}), ...(articleId ? { articleId } : {}) };
   });
   w.schedule_history = array(r.schedule_history, 100).map(item => { const h = record(item); return { from: text(h.from, 10), to: text(h.to, 10), changed_at: text(h.changed_at, 40) }; });
   return w;
@@ -91,6 +102,10 @@ export function eventMatches(event: { event_name: string; event_date: string; ev
 export function eventProgress(workspace: EventWorkspace): number { return workspace.tasks.length ? Math.round(workspace.tasks.filter(t => t.done).length / workspace.tasks.length * 100) : 0; }
 export function promotionSummary(workspaces: EventWorkspace[]) {
   const unique = new Map<string, number | null>();
-  for (const p of workspaces.flatMap(w => w.promotions)) { const old = unique.get(p.url); unique.set(p.url, p.views == null ? old ?? null : Math.max(old ?? 0, p.views)); }
+  for (const p of workspaces.flatMap(w => w.promotions)) {
+    const key = promotionKey(p.url, p.articleId);
+    const old = unique.get(key);
+    unique.set(key, p.views == null ? old ?? null : Math.max(old ?? 0, p.views));
+  }
   return { articles: unique.size, views: [...unique.values()].reduce<number>((n, views) => n + (views ?? 0), 0), missing: [...unique.values()].filter(v => v == null).length };
 }

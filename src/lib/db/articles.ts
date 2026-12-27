@@ -27,6 +27,7 @@ export interface ArticleDetails {
   content_category?: string;
   content_source?: string;
   published_date?: string;
+  publication_plan_id?: number | null;
 }
 
 export interface ArticlePlatformSummary {
@@ -363,6 +364,7 @@ export async function updateArticleDetails(id: number, article: Partial<ArticleD
   if (article.content_category !== undefined) { fields.push('content_category = $' + (fields.length + 1)); values.push(article.content_category); }
   if (article.content_source !== undefined) { fields.push('content_source = $' + (fields.length + 1)); values.push(article.content_source); }
   if (article.published_date !== undefined) { fields.push('published_date = $' + (fields.length + 1)); values.push(article.published_date || null); }
+  if (article.publication_plan_id !== undefined) { fields.push('publication_plan_id = $' + (fields.length + 1)); values.push(article.publication_plan_id); }
   
   if (fields.length === 0) return;
   

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { queryDb, withDbTransaction } from './db';
 import { shiftDate } from './date';
+import { refreshEventPromotions } from './event-workspace-store';
 import {
   buildOperationsReport,
   normalizeReportNotes,
@@ -102,6 +103,7 @@ export async function generateOperationsReport(period: ReportPeriod) {
     const activities = await data(
       'SELECT id, event_name, event_date, event_type, location, participants, registrations, online_viewers, collected_data FROM activity_events ORDER BY event_date, id',
     );
+    await refreshEventPromotions(client, activities);
     const materials = await data(
       'SELECT event_id, title, url FROM activity_materials WHERE url IS NOT NULL ORDER BY event_id, sort_order, id',
     );
