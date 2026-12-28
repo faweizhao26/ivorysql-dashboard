@@ -138,7 +138,7 @@ export function analyzeOperations(period: ReportPeriod, facts: Facts, count: (ra
     facts.actions
       ? `布道参与：${facts.active} 人共留下 ${facts.actions} 项记录，其中本期首次达 100 分 ${facts.qualified} 人。行为构成：${formatSegments(facts.behaviors)}。`
       : '布道参与：本期暂无有日期的布道记录，不能据此判断成员没有参与。',
-    `活动复盘：${facts.completed} 场已完成活动中，${facts.withReach} 场已录入覆盖人数，${facts.withMaterials} 场有素材链接。${facts.archived ? `另有 ${facts.archived} 条历史记录未确认完成。` : ''}`,
+    `活动复盘：${facts.completed} 场已完成活动中，${facts.withReach} 场已录入覆盖人数，${facts.withMaterials} 场有素材链接。${facts.archived ? `另有 ${facts.archived} 条活动待核实。` : ''}`,
     `下期准备：已排入 ${facts.upcoming} 场计划，另有 ${facts.unassigned} 场尚未定月份。`,
     ...(facts.incompleteCounters.length
       ? [`快照缺口：${facts.incompleteCounters.join('、')}未覆盖本期边界；不把非同期的快照差额写成完整周期增长。`]

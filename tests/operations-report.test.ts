@@ -53,8 +53,19 @@ test('report keeps actuals, plans and missing data separate', () => {
   assert.match(text,/有效贡献者 1 人/);
   assert.match(text,/缺少可比较的期初、期末快照/);
   assert.match(text,/2026-10-12 · 已完成演讲/);
-  assert.match(text,/历史记录（未标记完成，不计入已完成数）：旧活动/);
+  assert.match(text,/待核实活动（不计入已完成数）：旧活动/);
   assert.match(text,/2027-01-05 · 明年计划/);
+});
+
+test('跨月进行中的活动单列，不计入已完成或待核实活动', () => {
+  const activities = [...sources.activities, {
+    id: 4, event_name: '跨月训练营', event_date: '2026-09-29',
+    collected_data: { workspace: { status: 'ongoing', end_date: '2026-10-03' } },
+  }];
+  const text = reportText(buildOperationsReport(report.period, { ...sources, activities }, '2026-11-24T04:00:00Z'));
+  assert.match(text, /进行中活动 1 场：跨月训练营。/);
+  assert.match(text, /已完成活动 1 场/);
+  assert.match(text, /待核实活动（不计入已完成数）：旧活动。/);
 });
 
 test('reports all in-period advocacy and separates missing and first qualification dates', () => {

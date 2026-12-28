@@ -1,4 +1,13 @@
 .event-workspace,.event-editor{color:var(--text-primary);min-width:0;font-size:14px;letter-spacing:0}
+.event-stats.event-stats-admin{grid-template-columns:repeat(5,minmax(0,1fr))}
+.event-workspace .event-calendar-item.event-stage-ongoing{border-color:var(--accent-solid)}
+.event-workspace .event-badge.event-stage-ongoing,.event-editor .event-badge.event-stage-ongoing{background:var(--accent-solid);color:#fff}
+@media(max-width:700px){
+  .event-stats.event-stats-admin{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .event-stats.event-stats-admin>div:first-child{grid-column:1/-1}
+  .event-stats.event-stats-admin>div:nth-child(odd){border-right:0}
+  .event-stats.event-stats-admin>div:nth-child(even){border-right:1px solid var(--card-border)}
+}
 .promotion-picker{margin:auto;padding:20px;width:min(640px,96vw);max-width:96vw;height:min(740px,92dvh);max-height:92dvh;border:1px solid var(--card-border);border-radius:8px;color:var(--text-primary);background:var(--card-bg)}
 .promotion-picker[open]{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:14px}
 .promotion-picker::backdrop{background:#10182088}

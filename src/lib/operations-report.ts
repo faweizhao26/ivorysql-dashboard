@@ -3,7 +3,7 @@ import { EVENT_TYPES } from './events-ui';
 import { contributorDetails, platformName, publicationDetails, reportLink as link } from './report-details';
 import { COMMUNITY_EVANGELIST_POINTS, firstQualificationDate } from './evangelist-milestone';
 import { isArticleDate } from './content-values.mjs';
-import { promotionSummary, readWorkspace } from './event-workspace';
+import { EVENT_STAGES, promotionSummary, readWorkspace } from './event-workspace';
 import { shiftDate } from './date';
 import { compareReportPeriod, type ReportPeriod, type ReportRange } from './report-period';
 import { analyzeOperations, median, reportNumber as number } from './operations-analysis';
@@ -272,6 +272,10 @@ export function buildOperationsReport(period: ReportPeriod, data: ReportSources,
   const heldIn = (range: ReportRange) =>
     activities.filter(e => e.detail.status === 'completed' && inRange(e.detail.actual_date || e.event_date, range));
   const completed = heldIn(period);
+  const ongoing = activities.filter(e => {
+    const start = e.detail.actual_date || e.event_date;
+    return e.detail.status === 'ongoing' && start && start <= period.end && (e.detail.end_date || start) >= period.start;
+  });
   const archive = activities.filter(e => e.detail.status === 'recorded' && within(e.event_date));
   const upcoming = activities.filter(e => {
     const date = e.event_date || (e.detail.month ? e.detail.month + '-01' : '');
@@ -283,7 +287,7 @@ export function buildOperationsReport(period: ReportPeriod, data: ReportSources,
     (a.detail.actual_date || a.event_date).localeCompare(b.detail.actual_date || b.event_date),
   );
   const eventType = (e: (typeof activities)[number]) => EVENT_TYPES.find(t => t.value === e.event_type)?.label || '未分类';
-  const eventDetails = (e: (typeof activities)[number], confirmed: boolean): ReportLine => {
+  const eventDetails = (e: (typeof activities)[number]): ReportLine => {
     const w = e.detail;
     const outcomes = [
       w.coverage && '覆盖 ' + w.coverage + ' 人',
@@ -294,15 +298,15 @@ export function buildOperationsReport(period: ReportPeriod, data: ReportSources,
     ].filter(Boolean);
     const tagged = eventType(e);
     return {
-      tags: [tagged, confirmed ? '已完成' : '历史记录'],
+      tags: [tagged, EVENT_STAGES[w.status]],
       text: [
-        confirmed ? w.actual_date || e.event_date : e.event_date,
+        w.status === 'recorded' ? e.event_date : w.actual_date || e.event_date,
         e.event_name,
         tagged,
         w.format,
         w.role,
         e.location,
-        !confirmed && '完成状态待核实',
+        w.status === 'recorded' && '完成状态待核实',
         ...outcomes,
         !outcomes.length && '未录入成果数据',
       ]
@@ -444,7 +448,7 @@ export function buildOperationsReport(period: ReportPeriod, data: ReportSources,
       sub: upcoming.length
         ? `下期已排 ${upcoming.length} 场${archive.length ? ` · ${archive.length} 条待核实` : ''}`
         : archive.length
-          ? `${archive.length} 条历史记录待核实`
+          ? `${archive.length} 条活动待核实`
           : '下期暂未排入活动',
       ...(hasPrev ? formatDeltaBadge(compNow.events, compBefore.events, '场') : {}),
     },
@@ -549,9 +553,10 @@ export function buildOperationsReport(period: ReportPeriod, data: ReportSources,
                 ),
               ]
             : []),
-          ...(archive.length ? [line(`历史记录（未标记完成，不计入已完成数）：${archive.map(e => e.event_name).join('、')}。`)] : []),
+          ...(ongoing.length ? [line(`进行中活动 ${ongoing.length} 场：${ongoing.map(e => e.event_name).join('、')}。`)] : []),
+          ...(archive.length ? [line(`待核实活动（不计入已完成数）：${archive.map(e => e.event_name).join('、')}。`)] : []),
         ],
-        appendix: [...held.map(e => eventDetails(e, true)), ...archive.map(e => eventDetails(e, false))],
+        appendix: [...held, ...ongoing, ...archive].map(eventDetails),
       },
       {
         title: '布道者成果',

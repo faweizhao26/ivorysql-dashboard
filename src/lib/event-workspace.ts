@@ -1,8 +1,13 @@
 import { isArticleDate } from './content-values.mjs';
 import { promotionKey } from './event-promotions';
 
-export const EVENT_STAGES = { recorded: '历史记录', intent: '意向', preparing: '筹备中', confirmed: '已确定', completed: '已完成', cancelled: '已取消' } as const;
+export const EDITABLE_EVENT_STAGES = {
+  intent: '意向', preparing: '筹备中', confirmed: '已确定', ongoing: '进行中', completed: '已完成', cancelled: '已取消',
+} as const;
+// Imported events without an explicit stage have not been confirmed as held.
+export const EVENT_STAGES = { ...EDITABLE_EVENT_STAGES, recorded: '待核实' } as const;
 export type EventStage = keyof typeof EVENT_STAGES;
+export const PUBLIC_EVENT_STAGES: readonly EventStage[] = ['recorded', 'confirmed', 'ongoing', 'completed'];
 export interface EventTask { id: string; title: string; owner: string; due: string; done: boolean }
 export interface EventPromotion { id: string; kind: 'preview' | 'recap'; title: string; platform: string; url: string; views: number | null; updated_at: string; linked?: boolean; articleId?: number }
 export const MAX_PROMOTIONS = 100;
@@ -86,7 +91,7 @@ export function readWorkspace(event: { collected_data?: unknown }): EventWorkspa
 }
 export function publicEvent<T extends { event_date: string; collected_data?: unknown }>(event: T) {
   const w = readWorkspace(event);
-  if (w.visibility !== 'public' || !['recorded', 'confirmed', 'completed'].includes(w.status) || !event.event_date) return null;
+  if (w.visibility !== 'public' || !PUBLIC_EVENT_STAGES.includes(w.status) || !event.event_date) return null;
   return { ...event, collected_data: { workspace: { status: w.status, visibility: w.visibility, end_date: w.end_date, format: w.format, role: w.role, series: w.series } } };
 }
 export interface WorkspaceFilters { year?: string; month?: string; type?: string; role?: string; format?: string; status?: string; series?: string; search?: string; unscheduled?: boolean }

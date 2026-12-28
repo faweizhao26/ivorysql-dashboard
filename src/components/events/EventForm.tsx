@@ -5,7 +5,7 @@ import { PromotionPicker } from './PromotionPicker';
 import { MAX_PROMOTIONS, type EventPromotion } from '@/lib/event-workspace';
 import type { ActivityEventParsed } from '@/lib/db';
 import { EVENT_TYPES, LOCAL_EVENT_TYPES, OFFICIAL_EVENT_TYPES } from '@/lib/events-ui';
-import { defaultWorkspace, DEFAULT_TASK_TEMPLATES, EVENT_STAGES, readWorkspace, eventProgress, type EventWorkspace } from '@/lib/event-workspace';
+import { defaultWorkspace, DEFAULT_TASK_TEMPLATES, EDITABLE_EVENT_STAGES, EVENT_STAGES, PUBLIC_EVENT_STAGES, readWorkspace, eventProgress, type EventWorkspace } from '@/lib/event-workspace';
 import { getBeijingDate } from '@/lib/date';
 import EventMaterialEditor from '@/components/admin/EventMaterialEditor';
 
@@ -58,7 +58,12 @@ export function EventForm({ initial, onSaved, onCancel, onDirtyChange }: { initi
             setDraft(d => ({ ...d, event_type: type }));
             if (templateText === null && templates[type]) setTemplateKey(type);
           }}><EventTypeOptions /></select></label>
-          <label className="event-field">筹备阶段<select value={workspace.status} onChange={e => update('status', e.target.value as EventWorkspace['status'])}>{Object.entries(EVENT_STAGES).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></label>
+          <label className="event-field">活动状态
+            <select value={workspace.status} onChange={e => update('status', e.target.value as EventWorkspace['status'])}>
+              {workspace.status === 'recorded' && <option value="recorded" disabled>{EVENT_STAGES.recorded}</option>}
+              {Object.entries(EDITABLE_EVENT_STAGES).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+            </select>
+          </label>
           <label className="event-field">活动形式<select value={workspace.format} onChange={e => update('format', e.target.value)}><option value="">未设置</option>{['线上', '线下', '混合'].map(t => <option key={t}>{t}</option>)}</select></label>
           <label className="event-field">主办／参与<select value={workspace.role} onChange={e => update('role', e.target.value)}><option value="">未设置</option>{['主办', '参与', '协办'].map(t => <option key={t}>{t}</option>)}</select></label>
           <label className="event-field">计划月份<input type="month" value={workspace.month} onChange={e => update('month', e.target.value)} /></label>
@@ -71,7 +76,7 @@ export function EventForm({ initial, onSaved, onCancel, onDirtyChange }: { initi
           <label className="event-field">系列活动<input value={workspace.series} onChange={e => update('series', e.target.value)} /></label>
           <label className="event-field event-full">合作伙伴<input value={workspace.partners.join('、')} onChange={e => update('partners', e.target.value.split(/[、,，]/))} /></label>
           <label className="event-field">预计参与人数<input type="number" min="0" value={workspace.target_participants ?? ''} onChange={e => update('target_participants', metric(e.target.value))} /></label>
-          <label className="event-field">可见范围<select value={workspace.visibility} onChange={e => update('visibility', e.target.value as 'public' | 'internal')}><option value="internal">内部，仅管理员</option><option value="public">普通查看账号可见</option></select>{workspace.visibility === 'public' && (!draft.event_date || !['recorded', 'confirmed', 'completed'].includes(workspace.status)) && <small className="text-amber-400">需填写开始日期且阶段为已记录/已确认/已完成，查看账号才可见</small>}</label>
+          <label className="event-field">可见范围<select value={workspace.visibility} onChange={e => update('visibility', e.target.value as 'public' | 'internal')}><option value="internal">内部，仅管理员</option><option value="public">普通查看账号可见</option></select>{workspace.visibility === 'public' && (!draft.event_date || !PUBLIC_EVENT_STAGES.includes(workspace.status)) && <small className="text-amber-400">{!draft.event_date ? '未填写开始日期，普通账号暂不可见' : '普通账号仅可查看已确定、进行中或已完成的活动'}</small>}</label>
           {field('url', '官网／报名链接', 'url')}
           <label className="event-field">实际举办日期<input type="date" value={workspace.actual_date} onChange={e => update('actual_date', e.target.value)} /></label>
           <label className="event-field event-full">活动描述<textarea rows={3} value={draft.description || ''} onChange={e => setDraft(d => ({ ...d, description: e.target.value }))} /></label>

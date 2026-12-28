@@ -1,4 +1,5 @@
 import { shiftDate } from '../date';
+import { PUBLIC_EVENT_STAGES } from '../event-workspace';
 import { getToday, query } from './client';
 
 export interface ActivityEvent {
@@ -55,9 +56,12 @@ function parseCollectedData(value: unknown): Record<string, unknown> {
 function buildActivityEventFilters(options: ActivityEventListOptions) {
   const clauses: string[] = [];
   const values: unknown[] = [];
-  if (!options.includeInternal) clauses.push(`COALESCE(e.collected_data::jsonb->'workspace'->>'visibility','public') = 'public'
-    AND COALESCE(e.collected_data::jsonb->'workspace'->>'status','recorded') IN ('recorded','confirmed','completed')
-    AND e.event_date <> ''`);
+  if (!options.includeInternal) {
+    values.push(PUBLIC_EVENT_STAGES);
+    clauses.push(`COALESCE(e.collected_data::jsonb->'workspace'->>'visibility','public') = 'public'
+      AND COALESCE(e.collected_data::jsonb->'workspace'->>'status','recorded') = ANY($1::text[])
+      AND e.event_date <> ''`);
+  }
   if (options.year) {
     values.push(options.year);
     clauses.push(`LEFT(e.event_date, 4) = $${values.length}`);

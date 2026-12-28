@@ -33,10 +33,12 @@ export default function EventWorkspace({ manage = false }: { manage?: boolean })
   const includeCancelled = filters.status === 'cancelled';
   const dated = items.filter(e => e.event_date && (includeCancelled || readWorkspace(e).status !== 'cancelled') && eventMatches(e, filters));
   const mobileCalendarEvents = selected.filter(e => e.event_date && (includeCancelled || readWorkspace(e).status !== 'cancelled'));
-  const completed = selected.filter(e => readWorkspace(e).status === 'completed');
-  const planned = selected.filter(e => ['intent', 'preparing', 'confirmed'].includes(readWorkspace(e).status));
-  const overdue = planned.flatMap(e => readWorkspace(e).tasks).filter(t => !t.done && t.due && t.due < today).length;
-  const promo = promotionSummary(selected.map(readWorkspace));
+  const workspaces = selected.map(readWorkspace);
+  const completed = workspaces.filter(w => w.status === 'completed');
+  const ongoing = workspaces.filter(w => w.status === 'ongoing');
+  const planned = workspaces.filter(w => ['intent', 'preparing', 'confirmed'].includes(w.status));
+  const overdue = [...planned, ...ongoing].flatMap(w => w.tasks).filter(t => !t.done && t.due && t.due < today).length;
+  const promo = promotionSummary(workspaces);
   const anchor = parseISO(`${month}-01`), first = startOfWeek(startOfMonth(anchor), { weekStartsOn: 1 }), last = endOfWeek(endOfMonth(anchor), { weekStartsOn: 1 });
   const days: Date[] = []; for (let day = first; day <= last; day = addDays(day, 1)) days.push(day);
   const years = [...new Set([today.slice(0,4), ...items.flatMap(e => [e.event_date.slice(0,4), readWorkspace(e).month.slice(0,4)])])].filter(Boolean).sort().reverse();
@@ -62,7 +64,7 @@ export default function EventWorkspace({ manage = false }: { manage?: boolean })
   return <div className="event-workspace">
     <header className="event-heading"><h1>{manage ? '活动管理' : '社区活动'}</h1><div className="event-inline">{admin && <><select aria-label="Excel 导出范围" value={exportScope} onChange={e => setExportScope(e.target.value)}><option value="filtered">当前筛选</option><option value="year">{exportYear} 全年</option><option value="all">全部记录</option></select><button className="event-button" disabled={busy || loading} onClick={download}><Download size={16} />导出 Excel</button>{manage && <button className="event-icon" title="同步官网活动" aria-label="同步官网活动" disabled={busy} onClick={sync}><RefreshCw size={16} /></button>}<button className="event-button event-primary" onClick={() => create()}><Plus size={17} />新增活动</button></>}</div></header>
     <nav className="event-tabs" aria-label="活动视图">{[['list','活动列表',List],['calendar','活动日历',CalendarDays],...(admin ? [['plan','活动计划',ListChecks]] : [])].map(([key,label,Icon]) => { const Component = Icon as typeof List; return <button key={String(key)} aria-pressed={view === key} onClick={() => { setView(String(key)); setPage(1); }}><Component size={17} />{String(label)}</button>; })}</nav>
-    <div className="event-stats">{(admin ? [['活动记录',selected.length],['已完成',completed.length],['待举办',planned.length],['逾期待办',overdue]] : [['活动记录',selected.length],['实际参与',selected.reduce((n,e)=>n+(e.participants||0),0)],['报名人数',selected.reduce((n,e)=>n+(e.registrations||0),0)],['线上观看',selected.reduce((n,e)=>n+(e.online_viewers||0),0)]]).map(([label,value]) => <div key={label}><span>{label}</span><strong>{Number(value).toLocaleString()}</strong></div>)}</div>
+    <div className={admin ? 'event-stats event-stats-admin' : 'event-stats'}>{(admin ? [['活动记录',selected.length],['待举办',planned.length],['进行中',ongoing.length],['已完成',completed.length],['逾期待办',overdue]] : [['活动记录',selected.length],['实际参与',selected.reduce((n,e)=>n+(e.participants||0),0)],['报名人数',selected.reduce((n,e)=>n+(e.registrations||0),0)],['线上观看',selected.reduce((n,e)=>n+(e.online_viewers||0),0)]]).map(([label,value]) => <div key={label}><span>{label}</span><strong>{Number(value).toLocaleString()}</strong></div>)}</div>
     <div className="event-toolbar">{view !== 'list' ? <div className="event-inline"><button className="event-icon" title="上一期" aria-label="上一期" onClick={() => navigate(-1)}><ChevronLeft size={18} /></button><h2>{view === 'plan' && annual ? `${year || month.slice(0,4)} 年` : `${month.slice(0,4)} 年 ${Number(month.slice(5))} 月`}</h2><button className="event-icon" title="下一期" aria-label="下一期" onClick={() => navigate(1)}><ChevronRight size={18} /></button><button className="event-button" onClick={() => { setMonth(today.slice(0,7)); setYear(today.slice(0,4)); setAnnual(false); }}>本月</button></div> : <label className="event-inline">年份<select aria-label="活动年份" value={year} onChange={e => { setYear(e.target.value); setPage(1); }}><option value="">全部年份</option>{years.map(y => <option key={y}>{y}</option>)}</select></label>}
       <div className="event-inline event-filters">
         <label className="event-search"><Search size={15} /><input aria-label="搜索活动或城市" placeholder="搜索活动或城市" value={filters.search || ''} onChange={e => changeFilter('search',e.target.value)} /></label>
@@ -70,7 +72,7 @@ export default function EventWorkspace({ manage = false }: { manage?: boolean })
         {!!series.length && <select aria-label="筛选系列活动" value={filters.series || ''} onChange={e => changeFilter('series',e.target.value)}><option value="">全部系列</option>{series.map(name => <option key={name}>{name}</option>)}</select>}
         <select aria-label="筛选主办参与" value={filters.role || ''} onChange={e => changeFilter('role',e.target.value)}><option value="">主办／参与</option>{['主办','参与','协办'].map(t => <option key={t}>{t}</option>)}</select>
         <select aria-label="筛选活动形式" value={filters.format || ''} onChange={e => changeFilter('format',e.target.value)}><option value="">全部形式</option>{['线上','线下','混合'].map(t => <option key={t}>{t}</option>)}</select>
-        {admin && <select aria-label="筛选筹备阶段" value={filters.status || ''} onChange={e => changeFilter('status',e.target.value)}><option value="">全部阶段</option>{Object.entries(EVENT_STAGES).map(([key,label]) => <option value={key} key={key}>{label}</option>)}</select>}
+        {admin && <select aria-label="筛选活动状态" value={filters.status || ''} onChange={e => changeFilter('status',e.target.value)}><option value="">全部状态</option>{Object.entries(EVENT_STAGES).map(([key,label]) => <option value={key} key={key}>{label}</option>)}</select>}
       </div>
     </div>
     {error && <p role="alert" className="event-error">{error} <button className="event-text-button" onClick={() => { setError(''); load().catch(err => setError(err.message)); }}>重试加载</button></p>}
