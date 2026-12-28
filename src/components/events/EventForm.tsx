@@ -1,11 +1,11 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Link2, Plus, Save, Trash2, X } from 'lucide-react';
 import { PromotionPicker } from './PromotionPicker';
 import { MAX_PROMOTIONS, type EventPromotion } from '@/lib/event-workspace';
 import type { ActivityEventParsed } from '@/lib/db';
 import { EVENT_TYPES, LOCAL_EVENT_TYPES, OFFICIAL_EVENT_TYPES } from '@/lib/events-ui';
-import { defaultWorkspace, DEFAULT_TASK_TEMPLATES, EDITABLE_EVENT_STAGES, EVENT_STAGES, PUBLIC_EVENT_STAGES, readWorkspace, eventProgress, type EventWorkspace } from '@/lib/event-workspace';
+import { defaultWorkspace, DEFAULT_TASK_TEMPLATES, EDITABLE_EVENT_STAGES, EVENT_STAGES, PUBLIC_EVENT_STAGES, normalizeEventSeries, readWorkspace, eventProgress, type EventWorkspace } from '@/lib/event-workspace';
 import { getBeijingDate } from '@/lib/date';
 import EventMaterialEditor from '@/components/admin/EventMaterialEditor';
 
@@ -18,7 +18,8 @@ export function EventTypeOptions() {
 }
 
 export const newEvent = (): ActivityEventParsed => ({ event_name: '', event_date: '', event_type: 'meetup', participants: 0, registrations: 0, online_viewers: 0, collected_data: { workspace: defaultWorkspace() } });
-export function EventForm({ initial, onSaved, onCancel, onDirtyChange }: { initial: ActivityEventParsed; onSaved: (id?: number) => void; onCancel: () => void; onDirtyChange?: (dirty: boolean) => void }) {
+export function EventForm({ initial, series, onSaved, onCancel, onDirtyChange }: { initial: ActivityEventParsed; series: string[]; onSaved: (id?: number) => void; onCancel: () => void; onDirtyChange?: (dirty: boolean) => void }) {
+  const seriesListId = useId();
   const [draft, setDraft] = useState(initial), [workspace, setWorkspace] = useState(() => readWorkspace(initial));
   const [tab, setTab] = useState('basic'), [saving, setSaving] = useState(false), [error, setError] = useState('');
   const [picker, setPicker] = useState<EventPromotion['kind'] | null>(null);
@@ -34,7 +35,7 @@ export function EventForm({ initial, onSaved, onCancel, onDirtyChange }: { initi
   async function save(e: React.FormEvent) {
     e.preventDefault(); setSaving(true); setError('');
     try {
-      const cleanedWorkspace = { ...workspace, partners: workspace.partners.map(s => s.trim()).filter(Boolean) };
+      const cleanedWorkspace = { ...workspace, series: normalizeEventSeries(workspace.series), partners: workspace.partners.map(s => s.trim()).filter(Boolean) };
       const res = await fetch('/api/events', { method: draft.id ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...draft, collected_data: { ...draft.collected_data, workspace: cleanedWorkspace } }) });
       const result = await res.json(); if (!res.ok) throw new Error(result.error || '保存活动失败');
       onSaved(draft.id || result.eventId);
@@ -73,7 +74,11 @@ export function EventForm({ initial, onSaved, onCancel, onDirtyChange }: { initi
         <div className="event-fields">{!datePending && <><label className="event-field">开始日期<input type="date" required value={draft.event_date} onChange={e => { const value = e.target.value; setDraft(d => ({ ...d, event_date: value })); if (/^\d{4}-\d{2}/.test(value)) update('month', value.slice(0, 7)); }} /></label><label className="event-field">结束日期<input type="date" min={draft.event_date} value={workspace.end_date} onChange={e => update('end_date', e.target.value)} /></label></>}
           {field('location', '城市／地区')}{field('venue', '场馆／平台')}
           <label className="event-field">参与方式<input value={workspace.participation} onChange={e => update('participation', e.target.value)} placeholder="演讲、展台、线上征文等" /></label>
-          <label className="event-field">系列活动<input value={workspace.series} onChange={e => update('series', e.target.value)} /></label>
+          <label className="event-field">系列活动
+            <input list={seriesListId} placeholder="选择或输入系列名称" value={workspace.series}
+              onChange={e => update('series', e.target.value)} />
+            <datalist id={seriesListId}>{series.map(name => <option key={name} value={name} />)}</datalist>
+          </label>
           <label className="event-field event-full">合作伙伴<input value={workspace.partners.join('、')} onChange={e => update('partners', e.target.value.split(/[、,，]/))} /></label>
           <label className="event-field">预计参与人数<input type="number" min="0" value={workspace.target_participants ?? ''} onChange={e => update('target_participants', metric(e.target.value))} /></label>
           <label className="event-field">可见范围<select value={workspace.visibility} onChange={e => update('visibility', e.target.value as 'public' | 'internal')}><option value="internal">内部，仅管理员</option><option value="public">普通查看账号可见</option></select>{workspace.visibility === 'public' && (!draft.event_date || !PUBLIC_EVENT_STAGES.includes(workspace.status)) && <small className="text-amber-400">{!draft.event_date ? '未填写开始日期，普通账号暂不可见' : '普通账号仅可查看已确定、进行中或已完成的活动'}</small>}</label>

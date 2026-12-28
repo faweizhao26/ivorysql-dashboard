@@ -48,13 +48,17 @@ export function validateTasks(value: unknown): EventTask[] {
   const ids = new Set<string>();
   return array(value, 100).map(item => { const r = record(item), id = text(r.id, 80), title = text(r.title, 200); if (!id || !title) throw new RangeError('任务名称和标识不能为空'); if (ids.has(id)) throw new RangeError('任务标识重复'); ids.add(id); if (r.done !== undefined && typeof r.done !== 'boolean') throw new RangeError('任务状态格式错误'); return { id, title, owner: text(r.owner), due: date(r.due), done: r.done === true }; });
 }
+export function normalizeEventSeries(value: string): string {
+  return value.trim().replace(/\s+/g, ' ');
+}
 export function validateWorkspace(value: unknown): EventWorkspace {
   const r = record(value), w = defaultWorkspace();
   if (r.status !== undefined && !Object.hasOwn(EVENT_STAGES, String(r.status))) throw new RangeError('活动阶段错误');
   if (r.visibility !== undefined && !['public', 'internal'].includes(String(r.visibility))) throw new RangeError('可见范围错误');
   w.status = (r.status ?? w.status) as EventStage; w.visibility = (r.visibility ?? w.visibility) as EventWorkspace['visibility'];
   w.month = month(r.month); w.original_month = month(r.original_month); w.end_date = date(r.end_date); w.actual_date = date(r.actual_date);
-  for (const key of ['owner', 'participation', 'series', 'coverage_scope'] as const) w[key] = text(r[key]);
+  for (const key of ['owner', 'participation', 'coverage_scope'] as const) w[key] = text(r[key]);
+  w.series = normalizeEventSeries(text(r.series));
   w.notes = text(r.notes, 4000); w.format = text(r.format); w.role = text(r.role);
   if (w.format && !['线上', '线下', '混合'].includes(w.format)) throw new RangeError('活动形式错误');
   if (w.role && !['主办', '参与', '协办'].includes(w.role)) throw new RangeError('主办/参与格式错误');
@@ -101,7 +105,7 @@ export function eventMatches(event: { event_name: string; event_date: string; ev
   if (filters.year && !(event.event_date ? event.event_date <= `${filters.year}-12-31` && (w.end_date || event.event_date) >= `${filters.year}-01-01` : scheduled.startsWith(filters.year))) return false;
   if (filters.month && !(event.event_date ? event.event_date <= `${filters.month}-31` && (w.end_date || event.event_date) >= `${filters.month}-01` : w.month === filters.month)) return false;
   if (filters.type && event.event_type !== filters.type || filters.role && w.role !== filters.role || filters.format && w.format !== filters.format || filters.status && w.status !== filters.status) return false;
-  if (filters.series && w.series !== filters.series) return false;
+  if (filters.series && w.series !== normalizeEventSeries(filters.series)) return false;
   return !filters.search || `${event.event_name} ${event.location || ''} ${w.owner} ${w.series} ${w.partners.join(' ')}`.toLowerCase().includes(filters.search.toLowerCase());
 }
 export function eventProgress(workspace: EventWorkspace): number { return workspace.tasks.length ? Math.round(workspace.tasks.filter(t => t.done).length / workspace.tasks.length * 100) : 0; }

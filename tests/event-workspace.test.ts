@@ -30,6 +30,16 @@ test('date filters include cross-month events and keep unassigned plans separate
   assert.equal(eventMatches(event, { month: '2026-12' }), true);
   assert.equal(eventMatches({ ...event, event_date: '', collected_data: { workspace: defaultWorkspace() } }, { month: '2026-12' }), false);
 });
+test('活动系列统一多余空格，旧名称和新名称都能筛选到同一组活动', () => {
+  const name = 'PG 30 周年系列直播';
+  const variants = [name, 'PG  30 周年系列直播', ' PG\u300030\u00a0周年系列直播 '];
+  for (const series of variants) {
+    const event = { event_name: '第五期', event_date: '2026-07-29', event_type: 'webinar', collected_data: { workspace: { series } } };
+    assert.equal(validateWorkspace({ series }).series, name);
+    assert.ok(variants.every(filter => eventMatches(event, { series: filter })));
+    assert.equal(eventMatches(event, { series: 'PG 19 技术解读系列直播' }), false);
+  }
+});
 test('task progress and promotion readings count actual completed tasks and unique URLs', () => {
   const w = validateWorkspace({ ...defaultWorkspace(), tasks: [{ id: 'a', title: 'A', done: true }, { id: 'b', title: 'B' }], promotions: [{ id: 'a', kind: 'preview', url: 'https://example.com/a', views: 10 }, { id: 'b', kind: 'recap', url: 'https://example.com/a', views: 10 }, { id: 'c', kind: 'recap', url: 'https://example.com/b', views: null }] });
   assert.equal(eventProgress(w), 50);
