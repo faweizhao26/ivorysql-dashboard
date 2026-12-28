@@ -19,7 +19,15 @@ function mutationError(error: unknown) {
   if (error instanceof RangeError || error instanceof SyntaxError) return NextResponse.json({ error: error.message }, { status: 400 });
   if (error instanceof ArticleNotFoundError) return NextResponse.json({ error: error.message }, { status: 404 });
   if (error && typeof error === 'object' && 'code' in error && error.code === '23505') {
-    return NextResponse.json({ error: '目标平台已存在相同链接或同名文章，请编辑原有记录' }, { status: 409 });
+    const constraint = 'constraint' in error ? error.constraint : '';
+    const message = constraint === 'idx_article_details_platform_url_unique'
+      ? '该平台已有文章使用这个链接，请核对链接或编辑原记录。'
+      : constraint === 'idx_article_details_fallback_unique'
+        ? '该平台当天已有同名且未填链接的文章，请编辑原记录。'
+        : constraint === 'idx_article_publication_plan_channel'
+          ? '此排期已在该平台登记，请核对关联排期。'
+          : '文章记录冲突，未保存更改。请刷新后核对原记录。';
+    return NextResponse.json({ error: message }, { status: 409 });
   }
   console.error('Article mutation failed:', error);
   return NextResponse.json({ error: '文章操作失败，未保存任何更改，请重试' }, { status: 500 });
