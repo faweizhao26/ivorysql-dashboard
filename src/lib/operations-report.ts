@@ -48,6 +48,8 @@ export type ReportSources = {
     platform: string;
     article_title: string;
     article_url: string | null;
+    publication_plan_id?: number | null;
+    independent_article?: boolean;
     views: number | null;
     date: string;
     content_category?: string | null;
@@ -104,8 +106,23 @@ export function normalizeArticleTitleKey(title: string): string {
   return title.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
-function countUniqueArticles(rows: { article_title: string }[]): number {
-  return new Set(rows.map(a => normalizeArticleTitleKey(a.article_title)).filter(Boolean)).size;
+type Publication = ReportSources['articles'][number];
+
+function productionRecords(rows: Publication[]) {
+  const outputs = rows.filter(a => a.platform === 'wechat');
+  const edition = (a: Publication) => a.date + ':' + normalizeArticleTitleKey(a.article_title);
+  const seen = new Set(outputs.map(edition));
+  const plans = new Set(outputs.map(a => a.publication_plan_id));
+  // Resolve actual releases before slicing into periods, including cross-month distributions.
+  const extras = rows.filter(a => a.independent_article && a.platform !== 'wechat')
+    .sort((a, b) => a.date.localeCompare(b.date));
+  for (const a of extras) {
+    if (seen.has(edition(a)) || (a.publication_plan_id != null && plans.has(a.publication_plan_id))) continue;
+    seen.add(edition(a));
+    plans.add(a.publication_plan_id);
+    outputs.push(a);
+  }
+  return outputs;
 }
 
 const line = (text: string): ReportLine => ({ text });
@@ -154,9 +171,13 @@ export function buildOperationsReport(period: ReportPeriod, data: ReportSources,
   const within = (day?: string | null) => inRange(day, period);
   const nextStart = shiftDate(plannedEnd, 1);
   const released = data.articles.filter(a => within(a.date));
-  const uniqueArticles = countUniqueArticles(released);
-  const classified = publicationDetails(data.articles, data.contributions, data.members);
-  const articleDetails = classified.filter(a => within(a.date));
+  const outputs = productionRecords(data.articles);
+  const produced = outputs.filter(a => within(a.date));
+  const uniqueArticles = produced.length;
+  const wechatCount = produced.filter(a => a.platform === 'wechat').length;
+  const breakdown = `公众号 ${number(wechatCount)} 篇，其他渠道独立稿 ${number(uniqueArticles - wechatCount)} 篇`;
+  const classified = publicationDetails(outputs, data.contributions, data.members);
+  const articleDetails = publicationDetails(released, data.contributions, data.members, new Set(produced));
   const reportYear = start.slice(0, 4);
   const focusTags = ['技术文章', `HOW ${reportYear} 演讲整理`, '布道者投稿'];
   const articleFocus = (range: ReportRange) =>
@@ -177,26 +198,38 @@ export function buildOperationsReport(period: ReportPeriod, data: ReportSources,
     };
   });
 
-  // Group Top 5 high-read articles by unique title so multi-channel syndication doesn't flood all 5 slots
-  const topArticles = [...Map.groupBy(measured, a => normalizeArticleTitleKey(a.article_title) || `${a.platform}:${a.date}`)]
-    .map(([, group]) => {
+  // Only attach a distribution to an unambiguous work. Recurring headlines may have several editions.
+  const byPlan = Map.groupBy(produced.filter(a => a.publication_plan_id != null), a => a.publication_plan_id);
+  const byTitle = Map.groupBy(produced, a => normalizeArticleTitleKey(a.article_title));
+  const topArticles = [...Map.groupBy(measured, a => {
+    const plan = byPlan.get(a.publication_plan_id);
+    if (plan?.length === 1) return plan[0];
+    const title = normalizeArticleTitleKey(a.article_title);
+    const editions = byTitle.get(title);
+    if (editions?.length === 1) return editions[0];
+    if (editions) return editions.find(item => item === a) ?? editions.find(item => item.date === a.date) ?? a;
+    return a.publication_plan_id ?? (title || a);
+  })]
+    .map(([work, group]) => {
       const sortedByViews = [...group].sort((a, b) => (b.views ?? 0) - (a.views ?? 0));
       const best = sortedByViews[0];
       const totalViews = group.reduce((sum, item) => sum + (item.views ?? 0), 0);
       const earliestDate = [...group].map(item => item.date).sort()[0] ?? best.date;
       const bestUrl = sortedByViews.find(item => link('阅读原文', item.article_url).length)?.article_url ?? best.article_url;
-      return { group, best, totalViews, earliestDate, bestUrl };
+      const title = typeof work === 'object' ? work.article_title : best.article_title;
+      const channelCount = new Set(group.map(a => a.platform)).size;
+      return { group, best, totalViews, earliestDate, bestUrl, title, channelCount };
     })
     .sort((a, b) => b.totalViews - a.totalViews)
     .slice(0, 5)
-    .map(({ group, best, totalViews, earliestDate, bestUrl }) =>
+    .map(({ group, best, totalViews, earliestDate, bestUrl, title, channelCount }) =>
       group.length === 1
         ? {
             text: `高阅读文章 · ${best.date} · ${platformName(best.platform)} · ${best.article_title} · ${number(best.views!)} 次`,
             links: link('阅读原文', bestUrl),
           }
         : {
-            text: `高阅读文章 · ${earliestDate} · ${best.article_title} · ${group.length} 个渠道合计 ${number(totalViews)} 次（${platformName(best.platform)}最高 ${number(best.views!)} 次）`,
+            text: `高阅读文章 · ${earliestDate} · ${title} · ${channelCount} 个渠道合计 ${number(totalViews)} 次（${platformName(best.platform)}最高 ${number(best.views!)} 次）`,
             links: link('阅读原文', bestUrl),
           },
     );
@@ -356,7 +389,7 @@ export function buildOperationsReport(period: ReportPeriod, data: ReportSources,
     const publications = data.articles.filter(a => inRange(a.date, range));
     return {
       articles: publications.length,
-      uniqueArticles: countUniqueArticles(publications),
+      uniqueArticles: outputs.filter(a => inRange(a.date, range)).length,
       channels: segments(publications.map(a => platformName(a.platform))),
       events: heldIn(range).length,
       focus: articleFocus(range),
@@ -395,7 +428,7 @@ export function buildOperationsReport(period: ReportPeriod, data: ReportSources,
     {
       uniqueArticles,
       channels,
-      categories: segments(released.map(a => a.content_category?.trim() || '未分类')),
+      categories: segments(produced.map(a => a.content_category?.trim() || '未分类')),
       articleFocus: articleFocus(period),
       medianReads: median(measured.map(a => a.views!)),
       behaviors: segments(data.contributions.filter(c => within(c.date)).map(c => c.category)),
@@ -422,16 +455,16 @@ export function buildOperationsReport(period: ReportPeriod, data: ReportSources,
   const hasPrev = compBefore.articles + compBefore.events + compBefore.actions > 0;
   const kpis: ReportKpi[] = [
     {
-      label: '内容发布',
+      label: '内容产出',
       value: `${number(uniqueArticles)} 篇`,
-      sub: `累计分发 ${number(released.length)} 条渠道记录`,
+      sub: breakdown,
       ...(hasPrev ? formatDeltaBadge(compNow.uniqueArticles, compBefore.uniqueArticles, '篇') : {}),
     },
     {
       label: '已知累计阅读',
       value: measured.length ? `${number(reads)} 次` : '—',
       sub: released.length
-        ? `${measured.length} / ${released.length} 条已录阅读`
+        ? `全渠道分发 ${number(released.length)} 次，${number(measured.length)} 条已录阅读`
         : '本期暂无发布记录',
     },
     {
@@ -519,7 +552,7 @@ export function buildOperationsReport(period: ReportPeriod, data: ReportSources,
     kpis,
     checks,
     summary: [
-      `本期看板记录了 ${released.length} 条渠道发布记录（共 ${uniqueArticles} 篇独立文章，跨渠道分别计数）。${measured.length ? `有数据的 ${measured.length} 条截至生成日累计阅读 ${number(reads)} 次。` : '暂无可汇总的阅读量。'}`,
+      `本期内容产出 ${number(uniqueArticles)} 篇（${breakdown}），全渠道分发 ${number(released.length)} 次。${measured.length ? `有数据的 ${measured.length} 条截至生成日累计阅读 ${number(reads)} 次。` : '暂无可汇总的阅读量。'}`,
       ...(current ? [`主仓库快照记录到 ${current.people} 位有效贡献者，其中 ${current.historical} 位是历史首次贡献者。`] : []),
       `本期记录 ${completed.length} 场已完成活动。${archive.length ? `另有 ${archive.length} 条历史活动记录未确认完成状态。` : ''}`,
       `${active.size} 人完成了 ${actions} 项有日期的布道行为，${qualified.length} 人本期首次达到 100 分。`,
@@ -529,7 +562,9 @@ export function buildOperationsReport(period: ReportPeriod, data: ReportSources,
       {
         title: '内容运营',
         lines: [
-          line('按实际发布日期统计；阅读量为本期所发文章截至生成时的累计值，不是本期新增阅读。高阅读榜单按独立文章标题合并跨渠道读数。'),
+          line('内容产出按公众号实际发布记录和手动标记的非公众号独立稿统计。其他渠道的转载或改标题分发不增加产出。'),
+          line('每个渠道按实际发布日期计一次分发。阅读量为本期分发记录截至生成时的累计值，不是本期新增阅读。'),
+          line('高阅读榜按关联排期或相同标题汇总已知阅读量，未关联的改标题转载可能单列。'),
           ...(!released.length ? [line('本期无发布记录。')] : []),
           ...topArticles,
           line('文章按渠道记录列示。投稿来自明确的来源标记或与布道者官方供稿记录匹配的文章链接；未把一般社区来稿推定为布道者投稿。'),

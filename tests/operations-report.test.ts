@@ -90,7 +90,7 @@ test('analysis uses equal elapsed days and never compares lifetime article reads
   assert.match(text,/上期 2026-07-01 至 2026-08-24/);
   assert.match(text,/渠道发布记录（条） \| 2 \| 1 \| \+1 \| \+100%/);
   assert.match(text,/阅读量不作环比/);
-  assert.match(text,/内容分类：技术教程 1、未分类 1|内容分类：未分类 1、技术教程 1/);
+  assert.match(text,/产出文章按内容分类：技术教程 1。/);
   assert.match(text,/现状总结/);
   assert.match(text,/补齐 1 条缺失阅读量/);
   assert.doesNotMatch(text,/旧文章|3,000/);
@@ -168,7 +168,7 @@ test('January compares with December using the first valid date in each year, no
   assert.match(reportText(make(december)), /所选年份暂无/);
 });
 
-test('deduplicates syndicated articles by normalized title in summary, KPIs, and top reads', () => {
+test('only WeChat releases and confirmed independent works count towards output, but all channels contribute reads', () => {
   const syndicated = buildOperationsReport(
     report.period,
     {
@@ -177,15 +177,15 @@ test('deduplicates syndicated articles by normalized title in summary, KPIs, and
         { platform: 'wechat', article_title: 'IvorySQL 4.0 发布深度解读', article_url: 'https://example.org/wx', views: 1200, date: '2026-10-15' },
         { platform: 'csdn', article_title: ' ivorysql 4.0  发布深度解读 ', article_url: 'https://example.org/csdn', views: 800, date: '2026-10-16' },
         { platform: 'zhihu', article_title: 'IvorySQL 4.0 发布深度解读', article_url: null, views: 300, date: '2026-10-17' },
-        { platform: 'modb', article_title: 'Oracle 兼容性实践指南', article_url: 'https://example.org/modb', views: null, date: '2026-10-20' },
+        { platform: 'modb', article_title: 'Oracle 兼容性实践指南', article_url: 'https://example.org/modb', views: null, date: '2026-10-20', independent_article: true },
       ],
     },
     report.generatedAt,
   );
 
-  assert.match(syndicated.summary[0], /4 条渠道发布记录（共 2 篇独立文章/);
+  assert.match(syndicated.summary[0], /内容产出 2 篇（公众号 1 篇，其他渠道独立稿 1 篇），全渠道分发 4 次/);
   assert.equal(syndicated.kpis?.[0].value, '2 篇');
-  assert.match(syndicated.kpis?.[0].sub ?? '', /4 条渠道记录/);
+  assert.match(reportText(syndicated), /篇均阅读量约 1,150 次/);
 
   const topReadLines = (syndicated.sections.find(s => s.title === '内容运营')?.lines ?? []).filter(l =>
     l.text.startsWith('高阅读文章'),
@@ -200,6 +200,27 @@ test('deduplicates syndicated articles by normalized title in summary, KPIs, and
 
   const legacyFallbackKpis = deriveReportKpis({ ...syndicated, kpis: undefined });
   assert.equal(legacyFallbackKpis.length, 4);
+});
+
+test('同名多期公众号分别计数，改标题和跨月分发不增加月季年产出', () => {
+  const base = { platform: 'wechat', article_title: 'PG 日报', article_url: null, views: 10, date: '2026-10-01' };
+  const articles = [
+    { ...base, publication_plan_id: 7 },
+    { ...base, date: '2026-10-02' },
+    { ...base, platform: 'toutiao', article_title: '日报精简标题', publication_plan_id: 7 },
+    { ...base, platform: 'csdn', article_title: '不同标题', views: null },
+    { ...base, platform: 'zhihu', date: '2026-11-03', article_title: '延迟分发', publication_plan_id: 7, independent_article: true },
+  ];
+  for (const [kind, key] of [['year','2026'], ['quarter','2026-Q4'], ['month','2026-10']] as const) {
+    const doc = buildOperationsReport(reportPeriod(kind, key, '2027-01-01'), {...sources, articles}, report.generatedAt);
+    assert.equal(doc.kpis?.[0].value, '2 篇');
+    assert.equal(doc.sections[1].table!.rows.reduce((n, r) => n + Number(r[1]), 0), 2);
+    assert.match(reportText(doc), kind === 'month' ? /PG 日报 · 2 个渠道合计 20 次/ : /PG 日报 · 3 个渠道合计 30 次/);
+  }
+  const november = buildOperationsReport(reportPeriod('month','2026-11','2026-12-01'), {...sources, articles}, report.generatedAt);
+  assert.deepEqual(november.sections[0].table!.rows[1].slice(0,3), ['内容产出（篇）','0','2']);
+  assert.match(november.summary[0], /全渠道分发 1 次.*累计阅读 10 次/);
+  assert.doesNotMatch(reportText(november), /篇均阅读量约|Infinity|NaN/);
 });
 
 test('Feishu brief, Markdown, plain text, and Word export embed manual notes cleanly', async () => {

@@ -38,9 +38,9 @@ export async function POST(request: Request) {
         }
         for (const a of items) {
           await client.query(
-            `INSERT INTO article_details(date,published_date,platform,article_title,article_url,views,likes,comments,content_category,content_source,publication_plan_id)
-             VALUES($1,$1,$2,$3,$4,NULL,NULL,NULL,$5,$6,$7)`,
-            [a.date, a.platform, a.title, a.url, a.content_category, a.content_source, a.planId],
+            `INSERT INTO article_details(date,published_date,platform,article_title,article_url,views,likes,comments,content_category,content_source,publication_plan_id,independent_article)
+             VALUES($1,$1,$2,$3,$4,NULL,NULL,NULL,$5,$6,$7,$8)`,
+            [a.date, a.platform, a.title, a.url, a.content_category, a.content_source, a.planId, a.independent_article ?? false],
           );
           await recalculateArticleStatsForDate(a.platform, a.date, (sql, values) => client.query(sql, values));
         }

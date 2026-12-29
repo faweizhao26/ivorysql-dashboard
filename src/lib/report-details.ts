@@ -26,7 +26,7 @@ function articleIdentity(value: string | null) {
   return u.host.toLowerCase() + u.pathname.replace(/\/$/, '') + u.search;
 }
 
-export function publicationDetails(articles: ReportSources['articles'], contributions: ReportSources['contributions'], members: ReportSources['members']) {
+export function publicationDetails(articles: ReportSources['articles'], contributions: ReportSources['contributions'], members: ReportSources['members'], outputs?: Set<ReportSources['articles'][number]>) {
   const names = new Map(members.map(m => [m.id, m.name]));
   const byUrl = new Map<string, Set<string>>();
   for (const c of contributions) {
@@ -54,6 +54,7 @@ export function publicationDetails(articles: ReportSources['articles'], contribu
       date: a.date,
       tags,
       text: [a.date, platformName(a.platform), a.article_title, category,
+        outputs?.has(a) && (a.platform === 'wechat' ? '公众号产出' : '独立稿产出'),
         source && '来源：' + source,
         tags.includes('布道者投稿') && (authors?.size ? '布道者投稿：' + [...authors].join('、') : !explicit.test(source) ? '布道者投稿' : ''),
         a.views == null ? '阅读量待补录' : '累计阅读 ' + a.views.toLocaleString('zh-CN')].filter(Boolean).join(' · '),

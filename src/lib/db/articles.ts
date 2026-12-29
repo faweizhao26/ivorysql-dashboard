@@ -28,6 +28,7 @@ export interface ArticleDetails {
   content_source?: string;
   published_date?: string;
   publication_plan_id?: number | null;
+  independent_article?: boolean;
 }
 
 export interface ArticlePlatformSummary {
@@ -365,6 +366,10 @@ export async function updateArticleDetails(id: number, article: Partial<ArticleD
   if (article.content_source !== undefined) { fields.push('content_source = $' + (fields.length + 1)); values.push(article.content_source); }
   if (article.published_date !== undefined) { fields.push('published_date = $' + (fields.length + 1)); values.push(article.published_date || null); }
   if (article.publication_plan_id !== undefined) { fields.push('publication_plan_id = $' + (fields.length + 1)); values.push(article.publication_plan_id); }
+  if (article.independent_article !== undefined || article.platform === 'wechat') {
+    fields.push('independent_article = $' + (fields.length + 1));
+    values.push(article.platform !== 'wechat' && article.independent_article === true);
+  }
   
   if (fields.length === 0) return;
   

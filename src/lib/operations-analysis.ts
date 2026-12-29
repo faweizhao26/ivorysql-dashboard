@@ -90,10 +90,10 @@ export function analyzeOperations(period: ReportPeriod, facts: Facts, count: (ra
   const priorValue = (value: number) => (hasPrevious ? value : null);
   const comparisonRows = [
     comparison('渠道发布记录（条）', comparable.articles, priorValue(previous.articles)),
-    comparison('独立文章（篇，按标题合并）', comparable.uniqueArticles, priorValue(previous.uniqueArticles)),
+    comparison('内容产出（篇）', comparable.uniqueArticles, priorValue(previous.uniqueArticles)),
     ...comparable.focus.map(item =>
       comparison(
-        item.label + '（发布记录）',
+        item.label + '（篇）',
         item.count,
         previous.articles ? previous.focus.find(f => f.label === item.label)?.count ?? 0 : null,
       ),
@@ -112,14 +112,15 @@ export function analyzeOperations(period: ReportPeriod, facts: Facts, count: (ra
 
   const trend = reportTrendRanges(period).map(r => {
     const c = count(r);
-    return [`${r.start.slice(5)} 至 ${r.end.slice(5)}`, display(c.articles), display(c.events), display(c.actions), display(c.github?.people)];
+    return [`${r.start.slice(5)} 至 ${r.end.slice(5)}`, display(c.uniqueArticles), display(c.articles), display(c.events), display(c.actions), display(c.github?.people)];
   });
   const content = [
     ...(total
-      ? [`共发布 ${facts.uniqueArticles} 篇独立文章，覆盖 ${facts.channels.length} 个渠道，${measured}/${total} 条发布记录已有阅读量（${reportPercent(measured, total)}）。`]
+      ? [`内容产出 ${facts.uniqueArticles} 篇，覆盖 ${facts.channels.length} 个渠道，${measured}/${total} 条发布记录已有阅读量（${reportPercent(measured, total)}）。`]
       : ['本期未录入发布记录，暂不能判断内容供给和渠道表现。']),
-    ...(facts.categories.length ? [`发布记录按内容分类：${formatSegments(facts.categories)}。跨渠道分别计数。`] : []),
-    ...(total ? [`重点内容：${formatSegments(facts.articleFocus)}。技术文章、演讲整理和投稿标签可重叠，不能相加作为总发文量。`] : []),
+    ...(facts.categories.length ? [`产出文章按内容分类：${formatSegments(facts.categories)}。`] : []),
+    ...(facts.uniqueArticles ? [`重点内容：${formatSegments(facts.articleFocus)}。技术文章、演讲整理和投稿标签可重叠，不能相加作为总发文量。`] : []),
+    ...(total && !facts.uniqueArticles ? ['本期仅有渠道分发记录，未登记公众号文章或其他渠道独立稿，不计算篇均阅读量。'] : []),
     ...(reads > 0
       ? [
           `${top.label}以 ${reportNumber(top.reads)} 次累计阅读占已知阅读量 ${reportPercent(top.reads, reads)}（该渠道 ${top.measured}/${top.articles} 条有阅读数）。这一占比描述已记录表现，不代表渠道效率或因果关系。`,
@@ -127,7 +128,8 @@ export function analyzeOperations(period: ReportPeriod, facts: Facts, count: (ra
       : []),
     ...(measured
       ? [
-          `已有读数的记录中，平均累计阅读 ${reportNumber(Math.round(reads / measured))} 次，中位数 ${display(facts.medianReads)} 次；中位数较少受个别高阅读文章影响。文章上线时长不同，阅读量不作环比。`,
+          ...(facts.uniqueArticles ? [`篇均阅读量约 ${reportNumber(Math.round(reads / facts.uniqueArticles))} 次（全渠道已知累计阅读 ${reportNumber(reads)} 次 ÷ 内容产出 ${facts.uniqueArticles} 篇）。`] : []),
+          `有读数的渠道记录阅读中位数为 ${display(facts.medianReads)} 次。文章上线时长不同，阅读量不作环比。`,
         ]
       : []),
     ...(previous.articles && changed.length
@@ -183,7 +185,7 @@ export function analyzeOperations(period: ReportPeriod, facts: Facts, count: (ra
   return [
     section('数据对比', comparisons, { columns: ['指标', '本期', '上期', '净变化', '变化率'], rows: comparisonRows }),
     section(period.kind === 'month' ? '期内趋势（每 7 天）' : '期内趋势（按月）', ['贡献者人数各段独立去重，不可相加作为本期总人数。'], {
-      columns: ['时间', '发布记录（条）', '活动（场）', '布道（项）', '有效贡献者（人）'],
+      columns: ['时间', '内容产出（篇）', '全渠道分发（次）', '活动（场）', '布道（项）', '有效贡献者（人）'],
       rows: trend,
     }),
     section(

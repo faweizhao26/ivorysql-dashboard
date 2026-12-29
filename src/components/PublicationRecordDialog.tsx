@@ -27,6 +27,7 @@ export function PublicationRecordDialog({ items, remove, plans, platformName, on
   const first = items[0];
   const batch = items.length > 1;
   const [platform, setPlatform] = useState(first.platform);
+  const [independent, setIndependent] = useState(!!first.independent_article);
   const [urls, setUrls] = useState(() => items.map(item => item.url ?? ''));
   const [changes, setChanges] = useState<Record<string, string>>({});
   const initial = {
@@ -51,7 +52,9 @@ export function PublicationRecordDialog({ items, remove, plans, platformName, on
     return () => el.close();
   }, []);
 
-  const edits: Record<string, string | null> = { ...changes };
+  const edits: Record<string, string | boolean | null> = { ...changes };
+  if (!batch && platform !== 'wechat' && independent !== !!first.independent_article)
+    edits.independent_article = independent;
   if (edits.planId === '') edits.planId = null;
   if (platform !== first.platform) edits.platform = platform;
   const entries = items.map(({ id, revision, url }, index) => ({
@@ -126,6 +129,12 @@ export function PublicationRecordDialog({ items, remove, plans, platformName, on
               </label>;
             })}
           </div>
+          {!batch && platform !== 'wechat' && (
+            <label className="event-check mb-4">
+              <input type="checkbox" checked={independent} onChange={e => setIndependent(e.target.checked)} />
+              未发公众号的独立稿（同一篇只标记一个渠道）
+            </label>
+          )}
           <div className="mb-5 space-y-3">
             {items.map((item, index) => <label key={item.id} className="event-field">
               {batch ? <span className="[overflow-wrap:anywhere]">{platformName(item.platform)} · {item.date} · {item.title}</span> : '文章链接'}

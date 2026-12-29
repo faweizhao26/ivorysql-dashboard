@@ -40,8 +40,10 @@ export async function generateOperationsReport(period: ReportPeriod) {
     const bounds = [boundary, period.end];
     const articles = await data(
       `SELECT platform, article_title, article_url, views, content_category, content_source,
+        publication_plan_id, independent_article,
         COALESCE(NULLIF(published_date, ''), date) AS date FROM article_details
        WHERE COALESCE(NULLIF(published_date, ''), date) BETWEEN $1 AND $2
+          OR (publication_plan_id IS NOT NULL AND (platform = 'wechat' OR independent_article))
        ORDER BY platform, views DESC NULLS LAST, id`,
       [compareReportPeriod(period).prior.start, period.end],
     );

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parsePublicationEdits } from '../src/lib/publication';
+import { parseBatchPublications, parsePublicationEdits } from '../src/lib/publication';
 import { ArticleConflictError, ArticleNotFoundError, mutateArticles } from '../src/lib/manual-articles';
 import type { withDbTransaction } from '../src/lib/db';
 
@@ -28,6 +28,22 @@ const old = [
   { ...entries[0], platform: 'wechat', date: today, published_date: today, views: 50 },
   { ...entries[1], platform: 'csdn', date: '2026-12-26', published_date: today, views: 0 },
 ];
+
+test('独立稿一次登记只计一条，有公众号时不额外计入，单条编辑可撤销', async () => {
+  const batch = { title: '独立文章', date: today, independent_article: true,
+    entries: ['csdn','zhihu'].map(platform => ({ platform, url: 'https://example.org/' + platform })) };
+  assert.equal(parseBatchPublications(batch, today).filter(a => a.independent_article).length, 1);
+  batch.entries.push({ platform: 'wechat', url: 'https://example.org/wx' });
+  assert.equal(parseBatchPublications(batch, today).filter(a => a.independent_article).length, 0);
+  assert.throws(() => parse({ independent_article: true }), RangeError);
+  const tx = transaction();
+  await mutateArticles(parse({ independent_article: false }, [entries[1]]), tx.run);
+  const write = tx.calls.find(c => c.sql.includes('UPDATE article_details'))!;
+  assert.match(write.sql, /independent_article/);
+  assert.deepEqual(write.args, [false, 3]);
+  assert.ok(!tx.calls.some(c => /updated_at|reminder_settings|article_stats/.test(c.sql)));
+  await assert.rejects(mutateArticles(parse({ independent_article: true }, [entries[0]]), tx.run), ArticleConflictError);
+});
 
 function transaction(rows = old) {
   const calls: { sql: string; args: unknown[] }[] = [];

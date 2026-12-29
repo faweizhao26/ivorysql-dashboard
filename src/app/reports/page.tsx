@@ -111,11 +111,14 @@ function parseFormattedNumber(raw: string | undefined): number {
 }
 
 function ReportTrendChart({ table }: { table: ReportTable }) {
+  const hasOutput = table.columns[1] === '内容产出（篇）';
+  const offset = hasOutput ? 1 : 0;
   const series = [
-    { idx: 1, label: '发布记录', color: 'var(--chart-primary)' },
-    { idx: 2, label: '完成活动', color: 'var(--accent-emerald)' },
-    { idx: 3, label: '布道行为', color: 'var(--accent-purple)' },
-    { idx: 4, label: '有效贡献者', color: 'var(--accent-cyan)' },
+    { idx: 1, label: hasOutput ? '内容产出' : '发布记录', color: 'var(--chart-primary)' },
+    ...(hasOutput ? [{ idx: 2, label: '全渠道分发', color: 'var(--accent-amber)' }] : []),
+    { idx: 2 + offset, label: '完成活动', color: 'var(--accent-emerald)' },
+    { idx: 3 + offset, label: '布道行为', color: 'var(--accent-purple)' },
+    { idx: 4 + offset, label: '有效贡献者', color: 'var(--accent-cyan)' },
   ];
   const parsedRows = table.rows.map(row => ({
     period: row[0],
@@ -146,7 +149,7 @@ function ReportTrendChart({ table }: { table: ReportTable }) {
         {parsedRows.map(row => (
           <div key={row.period} className="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-2 text-xs">
             <span className="font-medium tabular-nums text-secondary">{row.period}</span>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+            <div className={`grid grid-cols-2 gap-2 ${hasOutput ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
               {row.values.map(v => {
                 const pct = v.num > 0 ? Math.max(8, Math.round((v.num / maxBySeries[v.idx]) * 100)) : 0;
                 return (

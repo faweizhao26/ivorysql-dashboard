@@ -50,6 +50,7 @@ export function PublicationCalendar() {
   const [contentSource, setContentSource] = useState('');
   const [visibleChannels, setVisibleChannels] = useState<string[]>(allChannelKeys);
   const [channelUrls, setChannelUrls] = useState<Record<string, string>>({});
+  const [independent, setIndependent] = useState(false);
   const [receipt, setReceipt] = useState<{ date: string; platforms: string[] } | null>(null);
 
   const [allYears, setAllYears] = useState(false);
@@ -123,6 +124,7 @@ export function PublicationCalendar() {
     setContentSource('');
     setVisibleChannels(allChannelKeys);
     setChannelUrls({});
+    setIndependent(false);
     change('register');
   }
   function entry(p: PublicationPlan) {
@@ -160,6 +162,7 @@ export function PublicationCalendar() {
   const filledEntries = publicationChannels
     .filter(c => visibleChannels.includes(c.key) && (channelUrls[c.key] || '').trim() !== '')
     .map(c => ({ platform: c.key, url: channelUrls[c.key].trim() }));
+  const canCountSeparately = filledEntries.length > 0 && !filledEntries.some(e => e.platform === 'wechat');
 
   function register(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -172,6 +175,7 @@ export function PublicationCalendar() {
         content_category: contentCategory || null,
         content_source: contentSource || null,
         entries: filledEntries,
+        independent_article: canCountSeparately && independent,
       });
       const registeredPlatforms: string[] = Array.isArray(res.platforms)
         ? res.platforms
@@ -180,6 +184,7 @@ export function PublicationCalendar() {
       setRecordsMonth(regDate.slice(0, 7));
       setRecordsVersion(version => version + 1);
       setChannelUrls({});
+      setIndependent(false);
     });
   }
 
@@ -422,6 +427,7 @@ export function PublicationCalendar() {
                     onChange={e => {
                       const nextId = e.target.value;
                       setSelectedPlanId(nextId);
+                      setIndependent(false);
                       const p = plans.find(plan => plan.id === Number(nextId));
                       if (p) {
                         setTitle(p.title);
@@ -547,6 +553,12 @@ export function PublicationCalendar() {
                 </div>
               </div>
 
+              {canCountSeparately && (
+                <label className="event-check">
+                  <input type="checkbox" checked={independent} onChange={e => setIndependent(e.target.checked)} />
+                  未发公众号的独立稿（运营报告计 1 篇）
+                </label>
+              )}
               <div className="event-inline">
                 <button className="event-button event-primary" disabled={filledEntries.length === 0}>
                   {filledEntries.length > 0 ? `批量保存 ${filledEntries.length} 条发布记录` : '请至少填写 1 个渠道链接'}

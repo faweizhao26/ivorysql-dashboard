@@ -18,6 +18,7 @@ export interface PublicationRecord {
   title: string;
   url: string | null;
   plan_title: string | null;
+  independent_article?: boolean;
   planId: number | null;
   content_category: string | null;
   content_source: string | null;
@@ -42,6 +43,8 @@ export function parsePublicationEdits(body: unknown, today: string) {
   if (!changes || typeof changes !== 'object' || Array.isArray(changes)) throw new RangeError('修改内容无效');
   const fields = changes as Record<string, unknown>;
   const { date, title, platform, planId } = fields;
+  if (fields.independent_article !== undefined && (entries.length !== 1 || typeof fields.independent_article !== 'boolean'))
+    throw new RangeError('请单独编辑一条发布记录，确认是否为独立稿');
   if (platform !== undefined && (entries.length !== 1 || !publicationChannels.some(p => p.key === platform)))
     throw new RangeError('请单独编辑记录并选择有效渠道');
   if (title !== undefined && (typeof title !== 'string' || title.trim().length > 200))
@@ -58,6 +61,7 @@ export function parsePublicationEdits(body: unknown, today: string) {
       throw new RangeError('请选择不晚于今天的发布日期');
     if (entry.url !== undefined && !article.article_url) throw new RangeError('请填写文章链接');
     if (planId !== undefined) article.publication_plan_id = planId === null ? null : parseArticleId(planId);
+    if (typeof fields.independent_article === 'boolean') article.independent_article = fields.independent_article;
     if (fields.content_category !== undefined) article.content_category = parseOptionalTag(fields.content_category, '内容分类') ?? '';
     if (fields.content_source !== undefined) article.content_source = parseOptionalTag(fields.content_source, '内容来源') ?? '';
     if (!Object.keys(article).length) throw new RangeError('没有要修改的内容');
@@ -66,6 +70,7 @@ export function parsePublicationEdits(body: unknown, today: string) {
 }
 
 export interface BatchPublicationItem {
+  independent_article?: boolean;
   title: string;
   date: string;
   platform: string;
@@ -140,7 +145,7 @@ export function parseBatchPublications(input: Record<string, unknown>, today: st
   }
 
   const seenPlatforms = new Set<string>();
-  return rawEntries.map(entry => {
+  const items: BatchPublicationItem[] = rawEntries.map(entry => {
     const parsed = parsePublication(
       {
         title: input.title,
@@ -161,4 +166,9 @@ export function parseBatchPublications(input: Record<string, unknown>, today: st
       content_source,
     };
   });
+  if (input.independent_article !== undefined && typeof input.independent_article !== 'boolean')
+    throw new RangeError('独立稿标记无效');
+  // One registration represents one work, even if it has several distribution links.
+  if (input.independent_article && !seenPlatforms.has('wechat')) items[0].independent_article = true;
+  return items;
 }

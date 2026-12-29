@@ -17,7 +17,7 @@ export async function GET(request: Request) {
     const result = await queryDb(`
       SELECT a.id, COALESCE(NULLIF(a.published_date,''),a.date) AS date,
         a.platform, a.article_title AS title, a.article_url AS url, p.title AS plan_title,
-        a.publication_plan_id AS "planId", a.content_category, a.content_source, a.views, a.xmin::text AS revision
+        a.publication_plan_id AS "planId", a.independent_article, a.content_category, a.content_source, a.views, a.xmin::text AS revision
       FROM article_details a
       LEFT JOIN content_publication_plans p ON p.id=a.publication_plan_id
       WHERE ${range ? "COALESCE(NULLIF(a.published_date,''),a.date) BETWEEN $1 AND $2"

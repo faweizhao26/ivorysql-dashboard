@@ -118,7 +118,9 @@ export function PublicationRecords({ month, latestMonth, onMonthChange, plans, o
               <td className="px-2 py-3 max-sm:text-xs sm:whitespace-nowrap sm:px-3">{platformName(row.platform)}</td>
               <td className="max-sm:col-span-full sm:px-3 sm:py-3 [overflow-wrap:anywhere]">{href
                 ? <a className="text-[var(--accent-text)] hover:underline" href={href} target="_blank" rel="noopener noreferrer">{row.title}<ExternalLink className="ml-1 inline" size={13} aria-hidden="true" /></a>
-                : row.title}</td>
+                : row.title}
+                {row.independent_article && row.platform !== 'wechat' && <span className="ml-2 text-xs text-[var(--accent-emerald)]">独立稿</span>}
+              </td>
               <td className="event-muted max-sm:col-span-full sm:px-3 sm:py-3 [overflow-wrap:anywhere]">
                 {row.plan_title ? <><span className="sm:hidden">排期：</span>{row.plan_title}</> : <span className="max-sm:hidden">—</span>}
               </td>

@@ -154,6 +154,7 @@ async function initializeDb() {
         channels TEXT[] NOT NULL
       );
       ALTER TABLE content_publication_plans ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE article_details ADD COLUMN IF NOT EXISTS independent_article BOOLEAN NOT NULL DEFAULT FALSE;
       ALTER TABLE article_details ADD COLUMN IF NOT EXISTS publication_plan_id INTEGER
         REFERENCES content_publication_plans(id) ON DELETE SET NULL;
       CREATE UNIQUE INDEX IF NOT EXISTS idx_article_publication_plan_channel

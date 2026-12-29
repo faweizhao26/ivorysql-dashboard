@@ -39,9 +39,18 @@ export async function mutateArticles(mutations: ArticleMutation[], transaction =
         if (!row) throw new ArticleNotFoundError('文章不存在或已被删除，请刷新后重试');
         if (m.revision !== undefined && m.revision !== row.revision)
           throw new ArticleConflictError('记录已更新，请刷新后重新编辑');
+        if (m.type === 'update' && m.article.independent_article && (m.article.platform ?? row.platform) === 'wechat')
+          throw new ArticleConflictError('公众号文章已自动计入产出，无需标记独立稿');
       }
     }
 
+    // Report-only edits must not reset reading-data freshness or reminders.
+    const only = mutations[0];
+    if (mutations.length === 1 && only.type === 'update' && only.article.independent_article !== undefined
+      && Object.keys(only.article).length === 1) {
+      await execute('UPDATE article_details SET independent_article = $1 WHERE id = $2', [only.article.independent_article, only.id]);
+      return;
+    }
     const affected = new Map<string, { platform: string; date: string }>();
     for (const row of previous.values()) affected.set(row.platform + ':' + row.date, row);
     for (const m of mutations) {
